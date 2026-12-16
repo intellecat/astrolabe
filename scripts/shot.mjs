@@ -18,8 +18,8 @@ for (const a of JSON.parse(actions)) {
 await page.waitForTimeout(1500);
 const info = await page.evaluate(() => ({
   bodies: [...document.querySelectorAll('#bodies tr')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
-  mesh: document.getElementById('o-mesh').textContent,
-  clash: document.getElementById('o-clash').textContent,
+  site: window.__orrery.S.site.name,
+  speed: window.__orrery.S.speed,
   local: document.getElementById('o-local').textContent, asc: document.getElementById('o-asc').textContent, mc: document.getElementById('o-mc').textContent,
 }));
 await page.screenshot({ path: out });

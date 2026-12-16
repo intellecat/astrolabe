@@ -1,6 +1,6 @@
 import { fromWasm } from '@astrologer/ephemera';
 import wasmUrl from '@astrologer/ephemera/wasm/ephemeris-1as.wasm?url';
-import { clampJd, JD_MIN, JD_MAX, formatLon, skyAt } from './astro/sky.js';
+import { clampJd, JD_MIN, JD_MAX, skyAt } from './astro/sky.js';
 import { CITIES } from './astro/sites.js';
 import { localToJd, jdToLocal, fmtOffset, validZone } from './astro/time.js';
 import { DIAL } from './mech/dial.js';
@@ -27,18 +27,6 @@ const BODY = {
 const STATION = 0.02; // °/day: below this a planet is shown as stationary (留)
 
 async function main() {
-  // Clean frame for filming, leaving orbit and playback active.
-  const setClean = (clean) => {
-    if (clean && document.activeElement.closest('#bar,#panel')) document.activeElement.blur();
-    $('panel').style.display = $('bar').style.display = clean ? 'none' : '';
-  };
-  setClean(new URLSearchParams(location.search).has('clean'));
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyH' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
-        !e.target.closest('input:not([type=range]),select,textarea,[contenteditable]')) {
-      setClean($('panel').style.display !== 'none');
-    }
-  });
   const eph = await fromWasm(await (await fetch(wasmUrl)).arrayBuffer());
   const stage = createStage($('view'));
   // Engraving fonts must be loaded before the dial is drawn onto its canvases.
@@ -55,7 +43,6 @@ async function main() {
   const orrery = buildOrrery(mats, mats.looks, { sunLon });
   scene.add(orrery.group);
 
-  // The bodies (and Saturn's ring) stay when the mechanism is hidden ("齿轮" toggle).
   // With the mechanism hidden, the bodies, the Earth and the dial stay.
   const keep = new Set();
   const keepAll = (root) => root.traverse((o) => { if (o.isMesh) keep.add(o); });
@@ -79,7 +66,7 @@ async function main() {
   stage.onResize.push(syncRes);
 
   // --- read-out table ---------------------------------------------------------
-  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="st"></td></tr>`).join('');
+  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td><button data-body="${n}" title="查看${BODY[n].name}特写"><span class="g" aria-hidden="true">${BODY[n].glyph}︎</span>${BODY[n].name}</button></td><td class="lon"></td><td class="st"></td></tr>`).join('');
   const rows = Object.fromEntries(orrery.order.map((n) => {
     const r = $(`row-${n}`);
     return [n, { lon: r.querySelector('.lon'), st: r.querySelector('.st') }];
@@ -98,60 +85,153 @@ async function main() {
       const v = JSON.parse(localStorage.getItem('orrery.site'));
       if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && validZone(v.tz)) return v;
     } catch { /* storage unavailable */ }
-    return { ...CITIES[0] };
+    return { ...CITIES.find(city => city.tz === 'Europe/London') };
   };
   S.site = loadSite();
   const saveSite = () => { try { localStorage.setItem('orrery.site', JSON.stringify(S.site)); } catch { /* ignore */ } };
-  const ownZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const zones = [...new Set([...CITIES.map((c) => c.tz), 'UTC', ownZone].filter(validZone))];
-  $('tz').innerHTML = zones.map((z) => `<option value="${z}">${z}</option>`).join('');
-  $('city').innerHTML = [...CITIES.map((c, i) => `<option value="${i}">${c.name}</option>`), '<option value="custom">自定义</option>'].join('');
-  const showSite = () => {
-    const i = CITIES.findIndex((c) => c.lat === S.site.lat && c.lon === S.site.lon && c.tz === S.site.tz);
-    $('city').value = i >= 0 ? String(i) : 'custom';
-    $('tz').value = S.site.tz;
-    $('lat').value = S.site.lat;
-    $('lon').value = S.site.lon;
-  };
-  showSite();
-  $('city').onchange = (e) => { if (e.target.value !== 'custom') { S.site = { ...CITIES[+e.target.value] }; showSite(); saveSite(); } };
-  $('tz').onchange = (e) => { S.site = { ...S.site, name: '自定义', tz: e.target.value }; showSite(); saveSite(); };
-  for (const id of ['lat', 'lon']) {
-    $(id).onchange = (e) => {
-      const v = +e.target.value, lim = id === 'lat' ? 89.9 : 180;
-      if (!Number.isFinite(v) || Math.abs(v) > lim) { showSite(); return; }
-      S.site = { ...S.site, name: '自定义', [id]: v };
-      showSite();
-      saveSite();
-    };
+  const pad=n=>String(n).padStart(2,'0');
+  const signs='白羊 金牛 双子 巨蟹 狮子 处女 天秤 天蝎 射手 摩羯 水瓶 双鱼'.split(' ');
+  function formatLon(degrees){
+    const minutes=Math.round(((degrees%360+360)%360)*60)%21600;
+    return signs[Math.floor(minutes/1800)]+' '+pad(Math.floor(minutes/60)%30)+'°'+pad(minutes%60)+'′';
+  }
+  const fmt=t=>t.year+'-'+pad(t.month)+'-'+pad(t.day)+' '+pad(t.hour)+':'+pad(t.minute);
+  const text=(el,s)=>{if(el.textContent!==s)el.textContent=s;};
+  function setPlay(p){
+    S.playing=p;
+    $('play').classList.toggle('paused',!p);
+    $('play').title=(p?'暂停':'播放')+'（空格）';
+    $('play').setAttribute('aria-label',p?'暂停':'播放');
   }
 
-  // Speed slider: logarithmic, real-time (1/86400 d/s) … 100 d/s.
-  const LMIN = Math.log10(1 / 86400), LMAX = Math.log10(100);
-  const speedFromSlider = (v) => 10 ** (LMIN + (v / 1000) * (LMAX - LMIN));
-  const sliderFromSpeed = (s) => ((Math.log10(s) - LMIN) / (LMAX - LMIN)) * 1000;
-  const speedLabel = (s) => (s < 1 / 24 ? `${Math.round(s * 86400).toLocaleString()}× 实时` : `${s < 10 ? s.toFixed(2) : s.toFixed(0)} 天/秒`);
+  // A single open panel. Editing holds time until the user applies or cancels.
+  function layoutChart(open){
+    document.body.classList.toggle('chart-open',open);
+    window.dispatchEvent(new Event('resize'));
+  }
+  let opener=null,resume=false,edited=false;
+  function closePop(focus=true){
+    if(!opener)return;
+    const btn=opener;
+    opener=null;
+    $(btn.dataset.pop).hidden=true;
+    if(btn.id==='data')layoutChart(false);
+    btn.setAttribute('aria-expanded',false);
+    if(btn.id==='when')setPlay(resume);
+    if(focus)btn.focus({preventScroll:true});
+  }
+  for(const btn of document.querySelectorAll('[data-pop]')){
+    const panel=$(btn.dataset.pop);
+    btn.setAttribute('aria-controls',panel.id);
+    btn.onclick=()=>{
+      const open=opener===btn;
+      closePop(false);
+      if(open)return;
+      opener=btn;
+      if(btn.id==='when')edit();
+      panel.hidden=false;
+      if(btn.id==='data')layoutChart(true);
+      btn.setAttribute('aria-expanded',true);
+      (panel.querySelector('[aria-pressed=true]')||panel.querySelector('button,input'))?.focus({preventScroll:true});
+    };
+  }
+  $('close').onclick=()=>closePop();
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest('.pop,[data-pop]'))closePop(false);
+  });
+  $('play').onclick=()=>{closePop(false);setPlay(!S.playing);};
+  const rates=[[1/86400,'实时'],[1/24,'1 小时/秒'],[.25,'6 小时/秒'],[1,'1 天/秒'],
+    [4,'4 天/秒'],[10,'10 天/秒'],[30,'30 天/秒'],[100,'100 天/秒']];
+  function showRate(){
+    rates.forEach(([speed,label],i)=>{
+      const active=speed===S.speed;
+      $('rates').children[i].setAttribute('aria-pressed',active);
+      if(active)text($('o-speed'),(S.dir<0?'−':'')+label);
+    });
+  }
+  for(const [speed,label] of rates){
+    const btn=document.createElement('button');
+    btn.textContent=label;
+    btn.onclick=()=>{S.speed=speed;showRate();closePop();};
+    $('rates').append(btn);
+  }
+  $('rev').onchange=()=>{S.dir=$('rev').checked?-1:1;showRate();};
+  showRate();
 
-  // --- UI ---------------------------------------------------------------------
-  $('speed').value = sliderFromSpeed(S.speed);
-  const pad = (n) => String(n).padStart(2, '0');
-  const fmt = (t) => `${t.year}-${pad(t.month)}-${pad(t.day)} ${pad(t.hour)}:${pad(t.minute)}`;
-  const setPlay = (p) => { S.playing = p; $('play').textContent = p ? '⏸' : '▶'; };
-  const setSpeed = (s) => { S.speed = s; $('speed').value = sliderFromSpeed(s); };
-  $('play').onclick = () => setPlay(!S.playing);
-  $('rev').onclick = () => { S.dir = -S.dir; $('rev').classList.toggle('on', S.dir < 0); };
-  $('now').onclick = () => { S.jd = nowJd(); };
-  $('speed').oninput = (e) => { S.speed = speedFromSlider(+e.target.value); };
-  $('time').min = JD_MIN; $('time').max = JD_MAX; $('time').step = 0.5;
-  $('time').oninput = (e) => { S.jd = +e.target.value; };
-  $('time').onpointerdown = () => { S.wasPlaying = S.playing; setPlay(false); };
-  $('time').onpointerup = () => setPlay(S.wasPlaying);
-  $('preset').onclick = () => { S.jd = eph.utcToJd(2024, 10, 1).jdUt; setSpeed(6); setTrails(true); S.dir = 1; $('rev').classList.remove('on'); setPlay(true); };
-  $('date').onchange = (e) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(e.target.value);
-    // Local wall-clock time at the chosen site.
-    if (m) { const r = localToJd(eph, { year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5] }, S.site.tz); if (r) S.jd = clampJd(r.jdUt); }
+  const zones=new Set([...CITIES.map(c=>c.tz),'UTC',S.site.tz,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.('timeZone')??[])]);
+  for(const zone of zones)$('tz').add(new Option(zone,zone));
+  CITIES.forEach((c,i)=>$('city').add(new Option(c.name,String(i))));
+  $('city').add(new Option('自定义经纬度','custom'));
+  function draft(){
+    return $('city').value==='custom'
+      ? {name:'自定义',tz:$('tz').value,lat:+$('lat').value,lon:+$('lon').value}
+      : {...CITIES[+$('city').value]};
+  }
+  const civil=(jd,tz)=>fmt(jdToLocal(eph,jd,tz)).replace(' ','T');
+  function showDraft(){
+    const custom=$('city').value==='custom';
+    const site=draft();
+    $('custom').hidden=!custom;
+    for(const id of ['tz','lat','lon']){
+      $(id).disabled=!custom;
+      if(!custom)$(id).value=site[id];
+    }
+    $('date').min=civil(JD_MIN,site.tz);
+    $('date').max=civil(JD_MAX,site.tz);
+    if(!edited)$('date').value=civil(S.jd,site.tz);
+  }
+  function edit(){
+    resume=S.playing;setPlay(false);edited=false;
+    const i=CITIES.findIndex(c=>c.lat===S.site.lat&&c.lon===S.site.lon&&c.tz===S.site.tz);
+    $('city').value=i<0?'custom':String(i);
+    for(const id of ['lat','lon','tz'])$(id).value=S.site[id];
+    $('error').hidden=true;
+    showDraft();
+  }
+  function apply(jd){
+    S.jd=clampJd(jd);S.site=draft();saveSite();
+    resume=false;closePop();setPlay(false);
+  }
+  $('city').onchange=$('tz').onchange=showDraft;
+  $('date').oninput=()=>{edited=true;};
+  $('editor').oninput=()=>{$('error').hidden=true;};
+  $('now').onclick=()=>{
+    const jd=nowJd();
+    $('date').value=civil(jd,draft().tz);edited=true;
+    if($('editor').reportValidity())apply(jd);
   };
+  $('editor').onsubmit=e=>{
+    e.preventDefault();
+    if(!edited){apply(S.jd);return;}
+    const [year,month,day,hour,minute]=$('date').value.split(/[-T:]/).map(Number);
+    const {tz}=draft();
+    const r=localToJd(eph,{year,month,day,hour,minute},tz);
+    if(!r||civil(r.jdUt,tz)!==$('date').value){
+      $('error').textContent='当地没有这个时间，请检查日期或夏令时。';
+      $('error').hidden=false;return;
+    }
+    apply(r.jdUt);
+  };
+
+  const clean=()=>document.body.classList.contains('clean');
+  let timer,touch;
+  function setClean(value,announce=true){
+    closePop(false);
+    document.body.classList.toggle('clean',value);
+    $('notice').hidden=!value||!announce;
+    $('notice').textContent='轻点画面或按 H 恢复界面';
+    clearTimeout(timer);timer=setTimeout(()=>{$('notice').hidden=true;},1900);
+    window.dispatchEvent(new Event('resize'));
+  }
+  $('hide').onclick=()=>setClean(true);
+  $('view').addEventListener('pointerdown',e=>{touch=e.isPrimary?[e.clientX,e.clientY]:null;});
+  $('view').addEventListener('pointerup',e=>{
+    if(clean()&&touch&&Math.hypot(touch[0]-e.clientX,touch[1]-e.clientY)<6)setClean(false);
+    touch=null;
+  });
+  if(new URLSearchParams(location.search).has('clean'))setClean(true,false);
+
   // Inspection cameras never change the simulation or the user's orbit.
   const viewBtns = { '3d': $('v3d'), top: $('vtop') };
   let detail = null;
@@ -170,38 +250,58 @@ async function main() {
         (mode !== 'train' || deck.name === 'moon') &&
         (mode !== 'shadows' || deck.name === 'saturn');
     }
-    for (const [v, b] of Object.entries(viewBtns)) b.classList.toggle('on', !mode && v === stage.view);
+    for(const [v,b] of Object.entries(viewBtns))b.setAttribute('aria-pressed',!mode&&v===stage.view);
+    $('exit').hidden=!mode;
+    text($('o-camera'),mode?'特写':stage.view==='3d'?'立体':'顶视');
+    $('follow-row').hidden=stage.view!=='top'||!!mode;
     for (const t of Object.values(trails)) t.line.visible = S.showTrail && !mode;
   };
   for (const [v, b] of Object.entries(viewBtns)) b.onclick = () => {
-    stage.setView(v);
+    closePop();stage.setView(v);
     setDetail(null);
   };
   const shortcuts = { KeyZ: 'dial', KeyE: 'earth', KeyM: 'phase', KeyG: 'train', KeyB: 'base', KeyS: 'shadows' };
   orrery.order.forEach((name,i) => { shortcuts['Digit' + (i + 1)] = 'body:' + name; });
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.altKey || e.metaKey || e.ctrlKey ||
-        e.target.closest('input:not([type=range]),select,textarea,[contenteditable]')) return;
-    if (/^Digit/.test(e.code) && e.target.closest('input')) return;
+  $('exit').onclick=()=>setDetail(null);
+  $('reset').onclick=()=>{closePop();setDetail(null);stage.resetView();};
+  function inspect(mode){
+    closePop(false);
+    if(mode!=='phase'&&mode!=='dial'&&!S.showGears)$('gears').click();
+    setDetail(detail===mode?null:mode);
+  }
+  $('bodies').onclick=e=>{
+    const button=e.target.closest('[data-body]');
+    if(button)inspect('body:'+button.dataset.body);
+  };
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.altKey||e.metaKey||e.ctrlKey)return;
+    if(e.code==='Escape'){
+      if(opener)closePop();
+      else if(clean())setClean(false);
+      else if(detail)setDetail(null);
+      return;
+    }
+    if(opener&&e.code==='Tab'){
+      const list=[...$(opener.dataset.pop).querySelectorAll('button,input,select')].filter(n=>n.offsetWidth&&!n.disabled);
+      if(document.activeElement===list[e.shiftKey?0:list.length-1]){
+        e.preventDefault();list[e.shiftKey?list.length-1:0].focus();
+      }
+    }
+    if(e.target.closest('input,select,textarea,[contenteditable]'))return;
+    if(e.code==='KeyH'){setClean(!clean());return;}
+    if(e.code==='Space'&&(!e.target.closest('button')||(!opener&&e.target.matches('#bar button:not(:focus-visible)')))){
+      e.preventDefault();closePop(false);setPlay(!S.playing);return;
+    }
     if (detail === 'dial' && ['ArrowLeft','ArrowRight'].includes(e.code) && !e.target.closest('input')) {
       e.preventDefault();
       stage.dialSign = (stage.dialSign + (e.code === 'ArrowLeft' ? 11 : 1)) % 12;
       return;
     }
-    const mode = shortcuts[e.code];
-    if (mode) {
-      if (mode !== 'phase' && mode !== 'dial' && !S.showGears) $('gears').click();
-      setDetail(detail === mode ? null : mode);
-    }
-    if (e.code === 'Escape' && detail) setDetail(null);
+    if(shortcuts[e.code])inspect(shortcuts[e.code]);
   });
-  $('follow').onclick = () => {
-    S.follow = !S.follow;
-    $('follow').classList.toggle('on', S.follow);
-    $('follow').setAttribute('aria-pressed', S.follow);
-  };
+  $('follow').onchange=()=>{S.follow=$('follow').checked;};
   // Top view: roll the camera so the Ascendant sits on the left (standard chart);
-  // without following, 0° Aries is on the right. Faster than ~1 h/s the roll is held.
+  // Without following, 0° Aries is on the right.
   // Top-view roll is held while playing faster than ~2 h/s (the chart would spin).
   const FOLLOW_MAX_SPEED = 1 / 12;
   const tooFast = () => S.playing && S.speed > FOLLOW_MAX_SPEED;
@@ -211,13 +311,12 @@ async function main() {
     if (S.follow && !fast) chartUp = ((asc - 90) * Math.PI) / 180;
     else if (!S.follow) chartUp = Math.PI / 2;
     stage.ortho.up.set(Math.cos(chartUp), 0, -Math.sin(chartUp));
-    $('follow').classList.toggle('held', S.follow && fast);
+    $('held').hidden=!S.follow||!fast||$('follow-row').hidden;
   };
   const setTrails = (on) => {
     S.showTrail = on;
     Object.values(trails).forEach((t) => { t.line.visible = on && !detail; });
-    $('trail').classList.toggle('on', on);
-    $('trail').setAttribute('aria-pressed', on);
+    $('trail').checked=on;
     $('legend').hidden = !on;
   };
   setTrails(S.showTrail);
@@ -225,7 +324,7 @@ async function main() {
   $('gears').onclick = () => {
     if (detail && detail !== 'phase') setDetail(null);
     S.showGears = !S.showGears;
-    $('gears').classList.toggle('on', S.showGears);
+    $('gears').checked=S.showGears;
     // A ball rides on its output gear. Hiding the parent would hide it too.
     orrery.group.traverse((o) => {
       if (o.isMesh && !keep.has(o)) {
@@ -235,16 +334,21 @@ async function main() {
     });
     stage.key.castShadow = S.showGears; // bare balls' shadows read as smudges on the chart
   };
-  window.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); setPlay(!S.playing); } });
-
-  const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
-
-  // --- loop -------------------------------------------------------------------
-  let last = performance.now();
-  let meshWorst = 0, frame = 0, clashes = 0;
+  const debug=new URLSearchParams(location.search).has('debug');
+  // Stop re-drawing expensive shadows when a paused camera has settled.
+  let dirty=true;
+  const invalidate=()=>{dirty=true;};
+  stage.onResize.push(invalidate);
+  for(const control of stage.controls)control.addEventListener('change',invalidate);
+  for(const event of ['click','change','keydown','submit','webglcontextrestored']){
+    document.addEventListener(event,invalidate,true);
+  }
+  let last=performance.now(),frame=0;
   function tick(now) {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
+    if(!S.playing&&!dirty){requestAnimationFrame(tick);return;}
+    dirty=false;
     if (S.playing) {
       S.jd += S.dir * S.speed * dt;
       if (S.jd <= JD_MIN || S.jd >= JD_MAX) setPlay(false);
@@ -256,36 +360,29 @@ async function main() {
     rollChart(asc);
     if (S.showTrail) for (const n of orrery.order) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
 
-    scene.updateMatrixWorld();
-    const m = measureMesh(orrery.meshPairs);
-    meshWorst = Math.max(meshWorst * 0.999, m.worst);
-    if (m.worst > 0.01) console.error(`meshing slip ${m.worst.toFixed(4)} tooth at ${m.worstName}`, S.jd);
-    if (frame++ % 2 === 0) { // interference: every other frame is plenty
-      const hits = findCollisions(orrery.proxies, orrery.allowed);
-      clashes = hits.length;
-      if (hits.length) console.error('parts intersect:', hits.map((h) => `${h.a} × ${h.b}`).join(', '), S.jd);
+    if(debug&&frame++%2===0){
+      scene.updateMatrixWorld();
+      const m=measureMesh(orrery.meshPairs);
+      const hits=findCollisions(orrery.proxies,orrery.allowed);
+      if(m.worst>.01||hits.length)console.warn('机械自检',S.jd,m,hits);
     }
-
     stage.render();
 
     const loc = jdToLocal(eph, S.jd, S.site.tz);
-    text($('o-local'), `${fmt(loc)}  ${S.site.name} ${fmtOffset(loc.offMin)}`);
-    text($('o-brief'), `${fmt(loc)} ${S.site.name}`);
-    text($('o-ut'), `UT ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
-    text($('o-asc'), formatLon(asc));
-    text($('o-mc'), formatLon(mc));
-    for (const n of orrery.order) {
-      const st = state[n];
-      text(rows[n].lon, formatLon(st.lambda));
-      const label = n === 'sun' || n === 'moon' ? '' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '';
-      text(rows[n].st, label);
-      rows[n].st.className = `st ${label === '逆' ? 'retro' : label === '留' ? 'station' : ''}`;
+    text($('o-local'),fmt(loc));
+    text($('o-site'),S.site.name+' · '+fmtOffset(loc.offMin));
+    if(!$('panel').hidden){
+      text($('o-ut'), `UTC ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
+      text($('o-asc'), formatLon(asc));
+      text($('o-mc'), formatLon(mc));
+      for (const n of orrery.order) {
+        const st = state[n];
+        text(rows[n].lon, formatLon(st.lambda));
+        const label = n === 'sun' || n === 'moon' ? '顺' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '顺';
+        text(rows[n].st, label);
+        rows[n].st.className = `st ${label === '逆' ? 'retro' : label === '留' ? 'station' : ''}`;
+      }
     }
-    text($('o-mesh'), `${(meshWorst * 100).toFixed(4)}% 齿距`);
-    text($('o-clash'), clashes ? `${clashes} 处` : '无');
-    $('o-clash').className = clashes ? 'bad' : '';
-    text($('o-speed'), speedLabel(S.speed));
-    if (document.activeElement !== $('time')) $('time').value = S.jd;
     requestAnimationFrame(tick);
   }
   $('loading').remove();

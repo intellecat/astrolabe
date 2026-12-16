@@ -50,7 +50,7 @@ export function createStage(container) {
   // narrow screens without resetting the user's orbit on resize.
   persp.position.set(17.45, 15.8, 28.7);
   const fitLens = () => {
-    persp.zoom = Math.min(1, persp.aspect / 1.45);
+    persp.zoom = Math.min(1, persp.aspect / 1.11);
     persp.updateProjectionMatrix();
   };
   fitLens();
@@ -78,6 +78,7 @@ export function createStage(container) {
   // Orbit the stationary globe independently of the instrument camera.
   const lens = new THREE.OrthographicCamera(-1,1,1,-1,.1,4);
   const inspect = new OrbitControls(lens,renderer.domElement);
+  stage.controls = [orbit,pan,inspect];
   inspect.enabled = false;
   inspect.enablePan = false;
   inspect.minZoom = .82;
@@ -143,6 +144,13 @@ export function createStage(container) {
   }
   fitOrtho();
 
+  orbit.update();
+  orbit.saveState();
+  pan.saveState();
+  stage.resetView = () => {
+    if(stage.view==='top')pan.reset();
+    else { orbit.reset();fitLens(); }
+  };
   stage.setView = (v) => {
     stage.view = v;
     stage.setDetail(null);

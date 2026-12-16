@@ -1,63 +1,79 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>黄铜地心天象仪</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=IM+Fell+English+SC&family=Noto+Sans+Symbols&display=swap" rel="stylesheet" />
-    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles over a walnut plinth with an engraved Latin zodiac and calendar ring. The Earth stands still on the central post. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
-  </head>
-  <body>
-    <div id="view"></div>
-    <div id="loading">正在加载星历…</div>
-
-    <aside id="panel">
-      <details id="panel-box">
-      <summary title="展开 / 收起数据面板">
-        <h1>黄铜地心天象仪</h1>
-        <span class="brief" id="o-brief"></span>
-      </summary>
-      <p class="sub">阶段三 · 七曜与黄道历法盘</p>
-      <p class="when"><span id="o-local">—</span><br /><span id="o-ut" class="ut">—</span></p>
-      <div class="site">
-        <select id="city" aria-label="地点"></select>
-        <select id="tz" aria-label="时区"></select>
-        <label>纬度 <input id="lat" type="number" step="0.0001" min="-89.9" max="89.9" /></label>
-        <label>经度 <input id="lon" type="number" step="0.0001" min="-180" max="180" /></label>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100f0e">
+  <title>地心天象仪 · Astrolabe</title>
+</head>
+<body>
+  <main id="view" aria-label="地心天象仪。拖动旋转，滚轮或双指缩放，空格暂停"></main>
+  <div id="loading" role="status">正在加载星历…</div>
+  <header>
+    <h1>
+      <svg viewBox="0 0 48 48" aria-hidden="true" class="seal">
+        <circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="16" stroke-dasharray=".1 2.41" stroke-width="1.8"/>
+        <ellipse cx="24" cy="24" rx="8" ry="19" transform="rotate(29 24 24)"/>
+        <ellipse cx="24" cy="24" rx="19" ry="6" transform="rotate(29 24 24)"/>
+        <path d="M13 44 35 4M3 24h7m28 0h7"/><circle cx="24" cy="24" r="2" fill="currentColor"/>
+      </svg>
+      <span>ASTROLABE<small>地心天象仪</small></span>
+    </h1>
+    <nav aria-label="信息与显示">
+      <button id="data" data-pop="panel" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4zM12 7v13"/></svg>星历</button>
+      <button id="hide" aria-label="隐藏界面，轻点画面恢复" title="隐藏界面（H），轻点画面恢复"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
+    </nav>
+  </header>
+  <div id="dock">
+    <div id="bar" role="group" aria-label="观测控制">
+      <button id="play" aria-label="暂停" title="暂停（空格）">
+        <svg viewBox="0 0 24 24"><path id="pause-icon" d="M6.5 5h4v14h-4zm7 0h4v14h-4z"/><path id="play-icon" d="M7 4 20 12 7 20Z"/></svg>
+      </button>
+      <button id="rate" data-pop="speeds" aria-expanded="false" title="播放速度与方向"><span id="o-speed"></span></button>
+      <button id="when" data-pop="editor" aria-expanded="false" title="设置观测时间与地点">
+        <span id="o-local"></span><span id="o-site"></span>
+      </button>
+      <button id="camera" data-pop="views" aria-expanded="false" title="视角与显示">
+        <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span id="o-camera">立体</span>
+      </button>
+    </div>
+    <section id="speeds" class="pop" aria-label="时间流速" hidden>
+      <h2>时间流速</h2>
+      <div id="rates"></div>
+      <label class="option">倒放<input type="checkbox" id="rev"></label>
+    </section>
+    <form id="editor" class="pop" hidden>
+      <h2>观测时间与地点</h2>
+      <label>当地时间<input type="datetime-local" id="date" required></label>
+      <label>观测地<select id="city"></select></label>
+      <div id="custom" hidden>
+        <label>时区<select id="tz"></select></label>
+        <div class="grid">
+          <label>纬度 °<input id="lat" required type="number" step="any" min="-89.9" max="89.9"></label>
+          <label>经度 °<input id="lon" required type="number" step="any" min="-180" max="180"></label>
+        </div>
       </div>
-      <table class="bodies">
-        <thead><tr><th></th><th></th><th>黄经</th><th></th></tr></thead>
-        <tbody id="bodies"></tbody>
-      </table>
-      <dl>
-        <dt>上升 ASC</dt><dd id="o-asc">—</dd>
-        <dt>天顶 MC</dt><dd id="o-mc">—</dd>
-        <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>
-        <dt title="每帧检测零件之间是否相互穿透">零件干涉</dt><dd id="o-clash">—</dd>
-      </dl>
-      <p class="legend" id="legend" hidden><i class="sw pro"></i>顺行轨迹 <i class="sw retro"></i>逆行轨迹</p>
-      </details>
-    </aside>
-
-    <footer id="bar">
-      <div class="row">
-        <button id="now" title="回到当前时刻">今日</button>
-        <button id="play" title="播放 / 暂停（空格）">⏸</button>
-        <button id="rev" title="时间倒流">⇄</button>
-        <label class="speed">速度 <input id="speed" type="range" min="0" max="1000" step="1" /><span id="o-speed"></span></label>
-        <input id="date" type="datetime-local" title="跳转到所选地点的当地时间" />
-        <button id="preset" title="跳到 2024-10，观看 2024-12-06 → 2025-02-24 逆行">火星逆行 2024–25</button>
-        <span class="sep"></span>
-        <button id="v3d" class="on">3D 侧视</button>
-        <button id="vtop">顶视排盘</button>
-        <button id="follow" class="on" aria-pressed="true" title="顶视时让上升点固定在左侧；播放快于 2 小时/秒时暂停跟随">跟随上升</button>
-        <button id="trail" title="显示 / 隐藏运行轨迹" aria-pressed="false">轨迹</button>
-        <button id="gears" class="on">齿轮</button>
-      </div>
-      <input id="time" type="range" title="时间轴 1550–2650" />
-    </footer>
-    <script type="module" src="/src/main.js"></script>
-  </body>
+      <p id="error" role="alert" hidden></p>
+      <div class="actions"><button type="button" id="now">回到现在</button><button class="apply">确定</button></div>
+    </form>
+    <section id="views" class="pop" aria-label="视角与显示" hidden>
+      <div class="grid"><button id="v3d" aria-pressed="true">立体</button><button id="vtop" aria-pressed="false">顶视</button></div>
+      <label class="option">齿轮<input id="gears" type="checkbox" checked></label>
+      <label class="option">行星轨迹<input id="trail" type="checkbox"></label>
+      <label class="option" id="follow-row" hidden>跟随上升点<input type="checkbox" id="follow" checked></label>
+      <small id="held" hidden>超过 2 小时/秒时暂停跟随</small>
+      <button id="reset">重置视角</button>
+    </section>
+  </div>
+  <aside id="panel" class="pop" aria-label="七曜星历" hidden>
+    <h2>七曜星历<button id="close" aria-label="关闭星历"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></h2>
+    <p id="o-ut"></p>
+    <table><thead><tr><th>天体</th><th>黄经</th><th>运行</th></tr></thead><tbody id="bodies"></tbody></table>
+    <dl><dt>上升点</dt><dd id="o-asc"></dd><dt>天顶</dt><dd id="o-mc"></dd></dl>
+    <small id="legend" hidden>轨迹 · 浅色顺行　<span>红色逆行</span></small>
+  </aside>
+  <button id="exit" hidden title="退出特写（Esc）">‹　返回全景</button>
+  <div id="notice" hidden role="status"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
