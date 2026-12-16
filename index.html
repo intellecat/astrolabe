@@ -6,8 +6,8 @@
     <title>黄铜地心天象仪</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Noto+Sans+Symbols&display=swap" rel="stylesheet" />
-    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles in fire-gilt brass and blued steel over an ebonised case with a silvered, engraved Latin zodiac and calendar ring, a gilt Sun with a face, a half-silvered Moon showing its phase and a dragon hand pointing to the lunar nodes. The Earth stands still on the central post. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
+    <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=IM+Fell+English+SC&family=Noto+Sans+Symbols&display=swap" rel="stylesheet" />
+    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles over a walnut plinth with an engraved Latin zodiac and calendar ring. The Earth stands still on the central post. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
   </head>
   <body>
     <div id="view"></div>
@@ -19,7 +19,7 @@
         <h1>黄铜地心天象仪</h1>
         <span class="brief" id="o-brief"></span>
       </summary>
-      <p class="sub">德意志文艺复兴风格 · 七曜与黄道历法盘</p>
+      <p class="sub">阶段三 · 七曜与黄道历法盘</p>
       <p class="when"><span id="o-local">—</span><br /><span id="o-ut" class="ut">—</span></p>
       <div class="site">
         <select id="city" aria-label="地点"></select>
@@ -32,7 +32,6 @@
         <tbody id="bodies"></tbody>
       </table>
       <dl>
-        <dt title="月球升交点（Caput Draconis），龙形指针的龙首所指">龙首 ☊︎</dt><dd id="o-node">—</dd>
         <dt>上升 ASC</dt><dd id="o-asc">—</dd>
         <dt>天顶 MC</dt><dd id="o-mc">—</dd>
         <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>

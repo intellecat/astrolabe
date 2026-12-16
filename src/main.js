@@ -43,20 +43,19 @@ async function main() {
   scene.add(orrery.group);
 
   // The bodies (and Saturn's ring) stay when the mechanism is hidden ("齿轮" toggle).
-  // With the mechanism hidden, the bodies, the dragon hand, the Earth and the dial stay.
+  // With the mechanism hidden, the bodies, the Earth and the dial stay.
   const keep = new Set();
   const keepAll = (root) => root.traverse((o) => { if (o.isMesh) keep.add(o); });
   keepAll(orrery.dial.group);
   keep.add(orrery.earth);
-  keepAll(orrery.decks.dragon.group); // a hand to read, like the balls
-  for (const d of orrery.bodies.map((n) => orrery.decks[n])) {
+  for (const d of Object.values(orrery.decks)) {
     keep.add(d.ball);
     d.ball.parent.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') keep.add(o); });
   }
 
   // --- trails ---------------------------------------------------------------
   const trails = {};
-  for (const name of orrery.bodies) {
+  for (const name of orrery.order) {
     const b = BODY[name];
     const t = new Trail({ sample: (jd) => orrery.sample(eph, name, jd), windowDays: b.window, step: b.step, y: orrery.decks[name].ballY, pro: b.color, width: name === 'sun' ? 1.4 : 2 });
     trails[name] = t;
@@ -67,8 +66,8 @@ async function main() {
   stage.onResize.push(syncRes);
 
   // --- read-out table ---------------------------------------------------------
-  $('bodies').innerHTML = orrery.bodies.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="st"></td></tr>`).join('');
-  const rows = Object.fromEntries(orrery.bodies.map((n) => {
+  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="st"></td></tr>`).join('');
+  const rows = Object.fromEntries(orrery.order.map((n) => {
     const r = $(`row-${n}`);
     return [n, { lon: r.querySelector('.lon'), st: r.querySelector('.st') }];
   }));
@@ -194,7 +193,7 @@ async function main() {
     const state = orrery.update(eph, S.jd, S.site);
     const { asc, mc } = state.angles;
     rollChart(asc);
-    if (S.showTrail) for (const n of orrery.bodies) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
+    if (S.showTrail) for (const n of orrery.order) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
 
     scene.updateMatrixWorld();
     const m = measureMesh(orrery.meshPairs);
@@ -212,10 +211,9 @@ async function main() {
     text($('o-local'), `${fmt(loc)}  ${S.site.name} ${fmtOffset(loc.offMin)}`);
     text($('o-brief'), `${fmt(loc)} ${S.site.name}`);
     text($('o-ut'), `UT ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
-    text($('o-node'), formatLon(state.dragon.lambda));
     text($('o-asc'), formatLon(asc));
     text($('o-mc'), formatLon(mc));
-    for (const n of orrery.bodies) {
+    for (const n of orrery.order) {
       const st = state[n];
       text(rows[n].lon, formatLon(st.lambda));
       const label = n === 'sun' || n === 'moon' ? '' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '';

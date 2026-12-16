@@ -8,7 +8,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
-  font: 14.5px/1.45 "EB Garamond", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font: 14px/1.45 "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
   background: radial-gradient(ellipse at 50% 35%, #2b2118 0%, #120d09 55%, #070504 100%); }
 #view { position: fixed; inset: 0; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); letter-spacing: .1em; }

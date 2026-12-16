@@ -60,7 +60,7 @@ test('scene graph: every deck meshes and every ball sits on its true longitude',
     const state = orrery.update(eph, jd);
     root.updateMatrixWorld(true);
     worst = Math.max(worst, measureMesh(orrery.meshPairs).worst);
-    for (const name of orrery.bodies) {
+    for (const name of orrery.order) {
       orrery.decks[name].ball.getWorldPosition(v);
       const e = Math.abs(wrap180(Math.atan2(-v.z, v.x) / DEG - state[name].lambda));
       if (e > maxErr) { maxErr = e; worstBody = name; }
@@ -69,30 +69,6 @@ test('scene graph: every deck meshes and every ball sits on its true longitude',
   // float32 world matrices over 1100 years: stay far below a visible slip.
   assert.ok(worst < 1e-3, `mesh residual ${worst} tooth`);
   assert.ok(maxErr < 1e-3, `ball direction error ${maxErr}° (${worstBody})`);
-});
-
-test('the dragon points at the Moon\'s mean node; the Moon ball\'s bright half faces the Sun', () => {
-  const stub = () => new THREE.MeshBasicMaterial();
-  const mats = new Proxy({ brassDisc: stub }, { get: (t, k) => t[k] ?? stub() });
-  const orrery = buildOrrery(mats);
-  const root = new THREE.Scene();
-  root.add(orrery.group);
-  const col = (obj, i) => new THREE.Vector3().setFromMatrixColumn(obj.matrixWorld, i).normalize();
-  const lonOf = (d) => Math.atan2(-d.z, d.x) / DEG;
-  let node = 0, phase = 0;
-  for (let jd = JD_MIN + 3; jd < JD_MAX; jd += 31.7) {
-    const st = orrery.update(eph, jd);
-    root.updateMatrixWorld(true);
-    const hand = orrery.decks.dragon.group.children[0];
-    node = Math.max(node, Math.abs(wrap180(lonOf(col(hand, 0)) - st.dragon.lambda)));
-    // The ball's local +X is the centre of its silvered half.
-    phase = Math.max(phase, Math.abs(wrap180(lonOf(col(orrery.decks.moon.ball, 0)) - st.sun.lambda)));
-  }
-  assert.ok(node < 1e-3, `dragon off by ${node}°`);
-  assert.ok(phase < 1e-3, `moon's bright half off the Sun by ${phase}°`);
-  // And the node really is the Moon's: it regresses.
-  const a = orrery.update(eph, 2460000).dragon.lambda, b = orrery.update(eph, 2460100).dragon.lambda;
-  assert.ok(wrap180(b - a) < -5 && wrap180(b - a) > -6, `node motion ${wrap180(b - a)}° in 100 d`);
 });
 
 test('Mars 2024–25 retrograde stations match the ephemeris (and real sky)', () => {

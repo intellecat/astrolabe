@@ -94,44 +94,11 @@ const cyl = (r, h, mat, seg = 40) => {
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /** Ball on a post; Saturn's ring keeps a fixed orientation in space. */
-/**
- * The Sun as a gilt medallion: a face (o.faceMat, mapped on both caps) in a
- * ring of alternating straight and flame-like rays, standing edge-on to the
- * arm and facing outward along local +X.
- */
-function sunMedallion(rOut, faceMat, rayMat) {
-  const g = new THREE.Group();
-  const rFace = rOut * 0.58, t = 0.07;
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(rFace, rFace, t, 64), faceMat);
-  face.rotation.z = Math.PI / 2; // caps face ±X
-  const rays = new THREE.Shape();
-  const N = 16;
-  for (let i = 0; i <= N * 8; i++) {
-    const a = (i / (N * 8)) * Math.PI * 2;
-    const k = (i % 8) / 8; // position within one ray pair
-    const straight = Math.floor(i / 8) % 2 === 0;
-    const tip = straight ? rOut : rOut * 0.9;
-    const wave = straight ? 0 : 0.05 * rOut * Math.sin(k * Math.PI * 4);
-    const r = rFace * 0.96 + (tip - rFace * 0.96) * Math.sin(k * Math.PI) ** (straight ? 1.6 : 1) + wave;
-    const x = r * Math.cos(a), y = r * Math.sin(a);
-    if (i === 0) rays.moveTo(x, y); else rays.lineTo(x, y);
-  }
-  const rg = new THREE.ExtrudeGeometry(rays, { depth: t * 0.45, bevelEnabled: false });
-  rg.translate(0, 0, -t * 0.225);
-  const rayMesh = new THREE.Mesh(rg, rayMat);
-  rayMesh.rotation.y = Math.PI / 2; // shape plane → YZ (normal X)
-  g.add(face, rayMesh);
-  for (const m of [face, rayMesh]) m.castShadow = m.receiveShadow = true;
-  return g;
-}
-
 function planetBall(o, at, yBase, ballY) {
   const g = new THREE.Group();
-  const post = cyl(0.045, ballY - yBase - o.ballR * (o.faceMat ? 0.5 : 0.7), o.postMat, 16);
+  const post = cyl(0.045, ballY - yBase - o.ballR * 0.7, o.postMat, 16);
   post.position.set(at, yBase, 0);
-  const ball = o.faceMat
-    ? sunMedallion(o.ballR, o.faceMat, o.ballMat)
-    : new THREE.Mesh(new THREE.SphereGeometry(o.ballR, 48, 32), o.ballMat);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(o.ballR, 48, 32), o.ballMat);
   ball.position.set(at, ballY, 0);
   g.add(post, ball);
   let ringHolder = null;
@@ -145,57 +112,6 @@ function planetBall(o, at, yBase, ballY) {
   }
   for (const m of [post, ball]) m.castShadow = m.receiveShadow = true;
   return { g, ball, post, ringHolder };
-}
-
-/**
- * The dragon: a slender hand on its own tube, head at +X (the ascending node,
- * ☊ Caput Draconis) and forked tail at −X (descending node, ☋ Cauda). It
- * regresses round the zodiac once in about 18.6 years.
- * @param {object} o name, label, R, y0, tube {rIn,rOut}
- */
-export function buildPointerDeck(o, mats) {
-  const { name, label, R, y0, tube } = o;
-  const { flangeH } = DECK;
-  const t = 0.045;
-  const b = `${name}:arm`;
-  const deck = new THREE.Group();
-  deck.name = name;
-  deck.position.y = y0;
-  const hand = new THREE.Group();
-  deck.add(hand);
-  const hubR = tube.rOut + 0.09;
-  const hub = annulus(tube.rIn, hubR, t + 0.004, mats.brassDark);
-  const flange = annulus(tube.rOut, hubR, flangeH, mats.brassDark);
-  flange.position.y = -flangeH;
-  const half = (side) => { // one half of the hand, from the hub out to the head (+1) or tail (−1)
-    const s = new THREE.Shape();
-    const P = (x, y) => [side * x, y];
-    const pts = side > 0
-      ? [[hubR - 0.01, 0.026], [R - 0.34, 0.022], [R - 0.22, 0.09], [R - 0.12, 0.075], [R, 0.012], [R - 0.08, 0], [R, -0.012], [R - 0.12, -0.075], [R - 0.22, -0.09], [R - 0.34, -0.022], [hubR - 0.01, -0.026]]
-      : [[hubR - 0.01, 0.026], [R - 0.3, 0.02], [R - 0.16, 0.06], [R, 0.12], [R - 0.07, 0], [R, -0.12], [R - 0.16, -0.06], [R - 0.3, -0.02], [hubR - 0.01, -0.026]];
-    pts.map(([x, y]) => P(x, y)).forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
-    if (side > 0) { // the eye
-      const eye = new THREE.Path();
-      eye.absarc(R - 0.2, 0.045, 0.014, 0, Math.PI * 2, true);
-      s.holes.push(eye);
-    }
-    const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 12 });
-    g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, mats.steel);
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  };
-  hand.add(hub, flange, half(1), half(-1));
-  const proxies = [
-    ring(hand, b, `${label}·指针轮毂`, [0, 0], tube.rIn, hubR, -flangeH, t + 0.004),
-    seg(hand, b, `${label}·龙首`, [hubR + 0.1, 0], [R - 0.1, 0], 0.1, 0, t),
-    seg(hand, b, `${label}·龙尾`, [-(hubR + 0.1), 0], [-(R - 0.12), 0], 0.12, 0, t),
-  ];
-  return {
-    name, label, kind: 'pointer', group: deck, proxies, meshPairs: [], gearMeshes: [], allowed: new Set(),
-    R, carrierTop: y0, topY: y0 + t + 0.004,
-    update: ({ alpha }) => { hand.rotation.y = wrap2pi(alpha * DEG); },
-  };
 }
 
 /**
@@ -286,8 +202,7 @@ export function buildEpicycleDeck(o, mats) {
   planetGroup.add(pHub);
   const epiLen = k * R;
   const epiW = clamp(armW * 0.5, 0.16, 0.26);
-  // k = 0 (the Moon): no crank, just a round boss under the ball.
-  const epi = epiLen > 1e-3 ? new THREE.Mesh(barGeometry(0, epiLen, epiW, epiT), mats.brassLinear) : cyl(epiW / 2, epiT, mats.brassLinear, 32);
+  const epi = new THREE.Mesh(barGeometry(0, epiLen, epiW, epiT), mats.brassLinear);
   epi.position.y = yE;
   planetGroup.add(epi);
   const pb = planetBall({ ...o, postMat: mats.brassDark }, epiLen, yE + epiT, ballY);

@@ -11,11 +11,10 @@ export const JD_MIN = 2287184.5; // 1550-01-01 00:00 UT
 export const JD_MAX = 2689016.5; // 2650-01-01 00:00 UT
 export const clampJd = (jd) => Math.min(JD_MAX, Math.max(JD_MIN, jd));
 
-export const BODIES = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'node'];
+export const BODIES = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'];
 const BODY_ID = {
   sun: Body.Sun, moon: Body.Moon, mercury: Body.Mercury, venus: Body.Venus,
   mars: Body.Mars, jupiter: Body.Jupiter, saturn: Body.Saturn,
-  node: Body.MeanNode, // the Moon's mean ascending node (the dragon's head)
 };
 
 /** Approximate decimal year of a JD (only used for ΔT). */
