@@ -5,7 +5,7 @@ import { createEphemeraSync, Body } from '@astrologer/ephemera';
 import { skyAt, DEG, JD_MIN, JD_MAX } from '../src/astro/sky.js';
 import { solvePlanet, PLANETS } from '../src/astro/rig.js';
 import { idlerTrain, meshResidual } from '../src/mech/train.js';
-import { buildEpicycleDeck } from '../src/mech/layer.js';
+import { buildOrrery } from '../src/orrery.js';
 import { measureMesh } from '../src/mech/check.js';
 
 const eph = createEphemeraSync();
@@ -48,25 +48,27 @@ test('idler train meshes exactly for arbitrary, non-uniform, unwrapped inputs', 
   }
 });
 
-test('scene graph: teeth mesh and the ball sits on the true longitude (Mars deck)', () => {
+test('scene graph: every deck meshes and every ball sits on its true longitude', () => {
   const stub = () => new THREE.MeshBasicMaterial();
-  const mats = { brassDisc: stub, brassLinear: stub(), brassDark: stub(), steel: stub(), blued: stub() };
-  const deck = buildEpicycleDeck({ k: PLANETS.mars.k, Z: 24, Zi: 26, m: 0.12, y0: 0.6, ballR: 0.3, ballMat: stub() }, mats);
+  const mats = new Proxy({ brassDisc: stub }, { get: (t, k) => t[k] ?? stub() });
+  const orrery = buildOrrery(mats);
   const root = new THREE.Scene();
-  root.add(deck.group);
+  root.add(orrery.group);
   const v = new THREE.Vector3();
-  let worst = 0, maxErr = 0;
-  for (let jd = JD_MIN + 3; jd < JD_MAX; jd += 97.3) {
-    const pl = solvePlanet('mars', skyAt(eph, jd, ['sun', 'mars']), jd);
-    deck.update(pl);
+  let worst = 0, maxErr = 0, worstBody = '';
+  for (let jd = JD_MIN + 3; jd < JD_MAX; jd += 47.3) {
+    const state = orrery.update(eph, jd);
     root.updateMatrixWorld(true);
-    worst = Math.max(worst, measureMesh(deck.meshPairs).worst);
-    deck.ball.getWorldPosition(v);
-    maxErr = Math.max(maxErr, Math.abs(wrap180(Math.atan2(-v.z, v.x) / DEG - pl.lambda)));
+    worst = Math.max(worst, measureMesh(orrery.meshPairs).worst);
+    for (const name of orrery.order) {
+      orrery.decks[name].ball.getWorldPosition(v);
+      const e = Math.abs(wrap180(Math.atan2(-v.z, v.x) / DEG - state[name].lambda));
+      if (e > maxErr) { maxErr = e; worstBody = name; }
+    }
   }
   // float32 world matrices over 1100 years: stay far below a visible slip.
   assert.ok(worst < 1e-3, `mesh residual ${worst} tooth`);
-  assert.ok(maxErr < 1e-3, `ball direction error ${maxErr}°`);
+  assert.ok(maxErr < 1e-3, `ball direction error ${maxErr}° (${worstBody})`);
 });
 
 test('Mars 2024–25 retrograde stations match the ephemeris (and real sky)', () => {

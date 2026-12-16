@@ -64,6 +64,56 @@ function woodTexture(size = 1024) {
   });
 }
 
+/** Horizontal cloud bands for a gas giant (equirectangular, v = latitude). */
+function bandTexture(colors, size = 512) {
+  return canvas(size, (g, s) => {
+    let y = 0;
+    while (y < s) {
+      const h = 4 + Math.random() * 26;
+      g.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+      g.fillRect(0, y, s, h + 1);
+      y += h;
+    }
+    for (let i = 0; i < 400; i++) { // turbulence streaks
+      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
+      g.fillRect(Math.random() * s, Math.random() * s, 20 + Math.random() * 60, 1 + Math.random() * 2);
+    }
+  });
+}
+
+/** Mottled rocky surface. */
+function mottleTexture(base, spots, size = 256) {
+  return canvas(size, (g, s) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = spots[i % spots.length];
+      g.globalAlpha = 0.15 + Math.random() * 0.3;
+      g.beginPath();
+      g.arc(Math.random() * s, Math.random() * s, 2 + Math.random() * 14, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+}
+
+/** Saturn's rings drawn as concentric bands on a square (RingGeometry has planar UVs). */
+function ringTexture(inner, size = 512) {
+  return canvas(size, (g, s) => {
+    const c = s / 2;
+    for (let r = inner * c; r < c; r += 1) {
+      const t = (r / c - inner) / (1 - inner);
+      const gapA = Math.abs(t - 0.62) < 0.035 ? 0.1 : 1; // Cassini division
+      const a = (0.35 + 0.5 * Math.sin(t * 40) ** 2) * gapA * (1 - t * 0.35);
+      g.strokeStyle = `rgba(${215 + 25 * Math.random()},${195 + 20 * Math.random()},150,${a})`;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(c, c, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+  });
+}
+
 export function createMaterials(renderer) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const tex = (c, { repeat = 1, srgb = false } = {}) => {
@@ -106,5 +156,21 @@ export function createMaterials(renderer) {
   const earth = new THREE.MeshPhysicalMaterial({ color: '#2f6fa8', roughness: 0.35, metalness: 0.1, clearcoat: 0.6, sheen: 0.4, sheenColor: '#7fb6e0' });
   const mars = new THREE.MeshPhysicalMaterial({ color: '#b24a24', roughness: 0.38, metalness: 0.05, clearcoat: 0.7 });
 
-  return { brassDisc, brassLinear, brassDark, steel, blued, wood, earth, mars };
+  const planet = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.2, ...o });
+  const looks = {
+    moon: { ball: planet({ map: tex(mottleTexture('#bdbab2', ['#8d8a83', '#d8d5cc', '#77746e']), { srgb: true }), clearcoat: 0.3 }) },
+    mercury: { ball: planet({ map: tex(mottleTexture('#9a9088', ['#6f665f', '#b9afa6']), { srgb: true }) }) },
+    venus: { ball: planet({ color: '#ecdcae', roughness: 0.3 }) },
+    sun: { ball: new THREE.MeshPhysicalMaterial({ color: '#ffcf6b', emissive: '#ffae3a', emissiveIntensity: 1.6, roughness: 0.3, clearcoat: 1 }) },
+    mars: { ball: mars },
+    jupiter: { ball: planet({ map: tex(bandTexture(['#d9b98c', '#c49a6c', '#efe0c4', '#a8764e', '#e6cfa6']), { srgb: true }) }) },
+    saturn: {
+      ball: planet({ map: tex(bandTexture(['#e3cf9a', '#d4bc84', '#ecdcb0', '#c9ad73']), { srgb: true }) }),
+      ring: new THREE.MeshStandardMaterial({ map: tex(ringTexture(1.35 / 2.15), { srgb: true }), transparent: true, side: THREE.DoubleSide, roughness: 0.6, depthWrite: false }),
+    },
+  };
+  for (const k of ['jupiter', 'saturn']) looks[k].ball.map.wrapS = looks[k].ball.map.wrapT = THREE.ClampToEdgeWrapping;
+  looks.saturn.ring.map.wrapS = looks.saturn.ring.map.wrapT = THREE.ClampToEdgeWrapping;
+
+  return { brassDisc, brassLinear, brassDark, steel, blued, wood, earth, mars, looks };
 }

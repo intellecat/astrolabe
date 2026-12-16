@@ -18,8 +18,7 @@ for (const a of JSON.parse(actions)) {
 await page.waitForTimeout(1500);
 const info = await page.evaluate(() => ({
   date: document.getElementById('o-date').textContent,
-  mars: document.getElementById('o-mars').textContent,
-  state: document.getElementById('o-mstate').textContent,
+  bodies: [...document.querySelectorAll('#bodies tr')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
   mesh: document.getElementById('o-mesh').textContent,
   clash: document.getElementById('o-clash').textContent,
 }));

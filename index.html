@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>黄铜地心天象仪</title>
-    <meta name="claude:search" content="A 3D brass geocentric orrery built with Three.js: an involute gear train drives Mars on a deferent and epicycle over a walnut plinth, and its trail traces the retrograde loop. Users play, pause, reverse and scrub time from 1550 to 2650, switch between a 3D side view and a top-down chart view, and toggle trails and gears. Also called a mechanical planetarium or astrolabe-style orrery." />
+    <meta name="claude:search" content="A 3D brass geocentric orrery built with Three.js: seven tiers of involute gear trains on coaxial tubes drive the Sun, Moon and five planets on deferents and epicycles over a walnut plinth, and their trails trace retrograde loops. Users play, pause, reverse and scrub time from 1550 to 2650, switch between a 3D side view and a top-down chart view, and toggle trails and gears. Also called a mechanical planetarium or astrolabe-style orrery." />
   </head>
   <body>
     <div id="view"></div>
@@ -12,12 +12,10 @@
 
     <aside id="panel">
       <h1>黄铜地心天象仪</h1>
-      <p class="sub">阶段一 · 火星均轮—本轮</p>
+      <p class="sub">阶段二 · 七曜均轮—本轮</p>
+      <p class="when" id="o-date">—</p>
+      <table class="bodies"><tbody id="bodies"></tbody></table>
       <dl>
-        <dt>时刻</dt><dd id="o-date">—</dd>
-        <dt>☉ 太阳</dt><dd id="o-sun">—</dd>
-        <dt>♂︎ 火星</dt><dd><span id="o-mars">—</span> <span id="o-mstate"></span></dd>
-        <dt>火星黄经速度</dt><dd id="o-mspd">—</dd>
         <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>
         <dt title="每帧检测零件之间是否相互穿透">零件干涉</dt><dd id="o-clash">—</dd>
       </dl>
