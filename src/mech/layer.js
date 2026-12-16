@@ -5,7 +5,7 @@
 //   central tube → central gear (angle s = β)
 //   central gear → idler → planet gear (equal teeth to central) → epicycle arm (angle β) → ball
 // Scene graph:  deck ─┬─ centralGear (+ collar)
-//                     └─ carrier ─┬─ arm, flange, counterweight, studs
+//                     └─ carrier ─┬─ arm (hub + cantilever), flange, studs
 //                                 ├─ idler
 //                                 └─ planetGroup (rot β−α) ─┬─ planetGear (rot = tooth phase)
 //                                                           └─ hub, epicycle arm, post, ball
@@ -29,8 +29,8 @@ export const DECK = {
   collarH: 0.025, // collar on the central gear (stays inside the gap above it)
 };
 
-/** Rounded bar along +X from x0 to x1 (width w), optional hole at origin, in the XZ plane. */
-function barGeometry(x0, x1, w, t, holeR = 0) {
+/** Rounded bar along +X from x0 to x1 (width w), in the XZ plane. */
+function barGeometry(x0, x1, w, t) {
   const r = w / 2;
   const s = new THREE.Shape();
   s.moveTo(x0, -r);
@@ -38,11 +38,6 @@ function barGeometry(x0, x1, w, t, holeR = 0) {
   s.absarc(x1, 0, r, -Math.PI / 2, Math.PI / 2, false);
   s.lineTo(x0, r);
   s.absarc(x0, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
-  if (holeR > 0) {
-    const h = new THREE.Path();
-    h.absarc(0, 0, holeR, 0, Math.PI * 2, true);
-    s.holes.push(h);
-  }
   const b = Math.min(0.02, t * 0.2);
   const g = new THREE.ExtrudeGeometry(s, {
     depth: t - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b * 0.8, bevelOffset: -b * 0.8, bevelSegments: 2, curveSegments: 24,
@@ -64,12 +59,31 @@ const annulus = (rIn, rOut, h, mat) => {
   return new THREE.Mesh(g, mat);
 };
 
-/** Turned brass counterweight: a short drum with a chamfered, domed top. */
-const counterweight = (r, h, mat) => {
-  const pts = [[0, 0], [r - 0.02, 0], [r, 0.02], [r, h * 0.72], [r * 0.86, h * 0.92], [r * 0.3, h], [0, h]]
-    .map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.Mesh(new THREE.LatheGeometry(pts, 48), mat);
-};
+/**
+ * Arm cast in one piece with its hub: a ring round the tube (inner tubes pass
+ * through its bore) and a cantilever out to x = R with a rounded end.
+ * The arm is pinned to its tube by the flange beneath, so it needs no counterweight.
+ */
+function hubArmGeometry(holeR, hubR, R, w, t) {
+  const hw = w / 2;
+  const th = Math.asin(Math.min(0.999, hw / hubR));
+  const s = new THREE.Shape();
+  s.moveTo(hubR * Math.cos(th), hubR * Math.sin(th));
+  s.absarc(0, 0, hubR, th, 2 * Math.PI - th, false);
+  s.lineTo(R, -hw);
+  s.absarc(R, 0, hw, -Math.PI / 2, Math.PI / 2, false);
+  s.lineTo(hubR * Math.cos(th), hw);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, holeR, 0, Math.PI * 2, true);
+  s.holes.push(hole);
+  const bv = Math.min(0.02, t * 0.2);
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: t - 2 * bv, bevelEnabled: true, bevelThickness: bv, bevelSize: bv * 0.8, bevelOffset: -bv * 0.8, bevelSegments: 2, curveSegments: 48,
+  });
+  g.translate(0, 0, bv);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
 
 const cyl = (r, h, mat, seg = 40) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
@@ -148,19 +162,14 @@ export function buildEpicycleDeck(o, mats) {
   const carrier = new THREE.Group();
   deck.add(carrier);
   const armW = clamp(0.11 * R, 0.32, 0.55);
-  const cwR = clamp(0.06 * R, 0.24, 0.42), cwH = cwR * 0.75;
-  const cwX = -(gd.ra + cwR + 0.12); // clear of the central gear's teeth
-  const holeR = tubes.carrier.rIn; // inner tubes pass through the arm
-  const arm = new THREE.Mesh(barGeometry(cwX, R, armW, armT, holeR), mats.brassLinear);
+  const holeR = tubes.carrier.rIn; // inner tubes pass through the hub
+  const armHubR = Math.max(tubes.carrier.rOut + 0.12, armW / 2 + 0.06);
+  const arm = new THREE.Mesh(hubArmGeometry(holeR, armHubR, R, armW, armT), mats.brassLinear);
   carrier.add(arm);
   const flangeR = tubes.carrier.rOut + 0.12;
   const flange = annulus(tubes.carrier.rOut, flangeR, flangeH, mats.brassDark);
   flange.position.y = -flangeH;
   carrier.add(flange);
-  const cw = counterweight(cwR, cwH, mats.brassDark);
-  cw.position.set(cwX, armT, 0);
-  carrier.add(cw);
-
   const studR = clamp(0.6 * m, 0.04, 0.07);
   const stud = (x, top, withCap) => {
     const p = cyl(studR, top - armT, mats.steel, 16);
@@ -200,18 +209,16 @@ export function buildEpicycleDeck(o, mats) {
   planetGroup.add(pb.g);
   stud(R, yE - 0.006, false); // ends inside the hub bore, under the epicycle arm
 
-  for (const o3 of [central, arm, cw, flange, idler, planetGear, epi, pHub]) { o3.castShadow = true; o3.receiveShadow = true; }
+  for (const o3 of [central, arm, flange, idler, planetGear, epi, pHub]) { o3.castShadow = true; o3.receiveShadow = true; }
 
   // --- collision proxies (body = one rigid part group) --------------------
-  const holeEnd = holeR + armW / 2; // arm stadium stops short of its bore
   const ballPR = o.ringMat ? ballR * 2.15 : ballR;
   const proxies = [
     ring(central, b('central'), L('中心轮'), [0, 0], tubes.central.rOut, gd.ra, 0, gearT),
     ring(central, b('central'), L('中心轮轴环'), [0, 0], tubes.central.rIn, collarR, gearT, gearT + collarH),
-    seg(carrier, b('carrier'), L('均轮摇臂(配重侧)'), [cwX, 0], [-holeEnd, 0], armW / 2, 0, armT),
-    seg(carrier, b('carrier'), L('均轮摇臂'), [holeEnd, 0], [R, 0], armW / 2, 0, armT),
+    ring(carrier, b('carrier'), L('均轮摇臂轮毂'), [0, 0], holeR, armHubR, 0, armT),
+    seg(carrier, b('carrier'), L('均轮摇臂'), [armHubR + armW / 2, 0], [R, 0], armW / 2, 0, armT), // the stadium's back cap meets the hub
     ring(carrier, b('carrier'), L('摇臂法兰'), [0, 0], tubes.carrier.rOut, flangeR, -flangeH, 0),
-    ring(carrier, b('carrier'), L('平衡配重'), [cwX, 0], 0, cwR, armT, armT + cwH),
     ring(carrier, b('carrier'), L('惰轮轴'), [dIdler, 0], 0, studR, armT, yG + gearT + 0.003),
     ring(carrier, b('carrier'), L('惰轮轴帽'), [dIdler, 0], 0, studR * 1.4, yG + gearT + 0.003, capTop),
     ring(carrier, b('carrier'), L('本轮轴'), [R, 0], 0, studR, armT, yE - 0.006),
@@ -274,25 +281,20 @@ export function buildArmDeck(o, mats) {
   const carrier = new THREE.Group();
   deck.add(carrier);
   const armW = clamp(0.08 * R, 0.24, 0.42);
-  const cwR = clamp(0.05 * R, 0.18, 0.32), cwH = cwR * 0.75;
-  const cwX = -(tube.rOut + 0.2 + cwR);
-  const arm = new THREE.Mesh(barGeometry(cwX, R, armW, armT, tube.rIn), mats.brassLinear);
+  const hubR = Math.max(tube.rOut + 0.1, armW / 2 + 0.05);
+  const arm = new THREE.Mesh(hubArmGeometry(tube.rIn, hubR, R, armW, armT), mats.brassLinear);
   const flangeR = tube.rOut + 0.1;
   const flange = annulus(tube.rOut, flangeR, flangeH, mats.brassDark);
   flange.position.y = -flangeH;
-  const cw = counterweight(cwR, cwH, mats.brassDark);
-  cw.position.set(cwX, armT, 0);
-  carrier.add(arm, flange, cw);
+  carrier.add(arm, flange);
   const pb = planetBall({ ...o, postMat: mats.brassDark }, R, armT, ballY);
   carrier.add(pb.g);
-  for (const o3 of [arm, flange, cw]) o3.castShadow = o3.receiveShadow = true;
+  for (const o3 of [arm, flange]) o3.castShadow = o3.receiveShadow = true;
 
-  const holeEnd = tube.rIn + armW / 2;
   const proxies = [
-    seg(carrier, b, L('摇臂(配重侧)'), [cwX, 0], [-holeEnd, 0], armW / 2, 0, armT),
-    seg(carrier, b, L('摇臂'), [holeEnd, 0], [R, 0], armW / 2, 0, armT),
+    ring(carrier, b, L('摇臂轮毂'), [0, 0], tube.rIn, hubR, 0, armT),
+    seg(carrier, b, L('摇臂'), [hubR + armW / 2, 0], [R, 0], armW / 2, 0, armT),
     ring(carrier, b, L('摇臂法兰'), [0, 0], tube.rOut, flangeR, -flangeH, 0),
-    ring(carrier, b, L('平衡配重'), [cwX, 0], 0, cwR, armT, armT + cwH),
     ring(carrier, b, L('立柱'), [R, 0], 0, 0.045, armT, ballY),
     ring(carrier, b, L('球'), [R, 0], 0, ballR, ballY - ballR, ballY + ballR),
   ];
