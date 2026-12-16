@@ -209,6 +209,7 @@ async function main() {
 
     const loc = jdToLocal(eph, S.jd, S.site.tz);
     text($('o-local'), `${fmt(loc)}  ${S.site.name} ${fmtOffset(loc.offMin)}`);
+    text($('o-brief'), `${fmt(loc)} ${S.site.name}`);
     text($('o-ut'), `UT ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
     text($('o-asc'), formatLon(asc));
     text($('o-mc'), formatLon(mc));
