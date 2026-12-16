@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>黄铜地心天象仪</title>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="loading">正在加载星历…</div>
+
+    <aside id="panel">
+      <h1>黄铜地心天象仪</h1>
+      <p class="sub">阶段一 · 火星均轮—本轮</p>
+      <dl>
+        <dt>时刻</dt><dd id="o-date">—</dd>
+        <dt>☉ 太阳</dt><dd id="o-sun">—</dd>
+        <dt>♂︎ 火星</dt><dd><span id="o-mars">—</span> <span id="o-mstate"></span></dd>
+        <dt>火星黄经速度</dt><dd id="o-mspd">—</dd>
+        <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>
+      </dl>
+      <p class="legend"><i class="sw pro"></i>顺行轨迹 <i class="sw retro"></i>逆行轨迹</p>
+    </aside>
+
+    <footer id="bar">
+      <div class="row">
+        <button id="now" title="回到当前时刻">今日</button>
+        <button id="play" title="播放 / 暂停（空格）">⏸</button>
+        <button id="rev" title="时间倒流">⇄</button>
+        <label class="speed">速度 <input id="speed" type="range" min="0" max="1000" step="1" /><span id="o-speed"></span></label>
+        <input id="date" type="datetime-local" title="跳转到 UTC 时刻" />
+        <button id="preset" title="跳到 2024-10，观看 2024-12-06 → 2025-02-24 逆行">火星逆行 2024–25</button>
+        <span class="sep"></span>
+        <button id="v3d" class="on">3D 侧视</button>
+        <button id="vtop">顶视排盘</button>
+        <button id="trail" class="on">轨迹</button>
+        <button id="gears" class="on">齿轮</button>
+      </div>
+      <input id="time" type="range" title="时间轴 1550–2650" />
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

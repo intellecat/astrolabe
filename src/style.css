@@ -1,0 +1,45 @@
+:root {
+  --brass: #d8b46a;
+  --brass-dim: #8c7243;
+  --ink: #efe6d2;
+  --muted: #a8997c;
+  --glass: rgba(20, 14, 9, 0.72);
+  --retro: #ff6a4a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+  font: 14px/1.45 "Iowan Old Style", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  background: radial-gradient(ellipse at 50% 35%, #2b2118 0%, #120d09 55%, #070504 100%); }
+#view { position: fixed; inset: 0; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); letter-spacing: .1em; }
+
+#panel { position: fixed; top: 16px; left: 16px; padding: 14px 18px; min-width: 250px;
+  background: var(--glass); border: 1px solid rgba(216, 180, 106, .28); border-radius: 10px; backdrop-filter: blur(6px); }
+#panel h1 { margin: 0; font-size: 17px; letter-spacing: .12em; color: var(--brass); font-weight: 600; }
+#panel .sub { margin: 2px 0 10px; color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+dt { color: var(--muted); font-size: 12.5px; }
+dd { margin: 0; font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+#o-mstate { margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-family: inherit; }
+#o-mstate.retro { background: var(--retro); color: #1a0d08; }
+#o-mstate.station { background: var(--brass); color: #1a0d08; }
+#o-mstate.direct { color: var(--brass); border: 1px solid var(--brass-dim); }
+.legend { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.sw { display: inline-block; width: 16px; height: 3px; margin: 0 5px 3px 0; vertical-align: middle; border-radius: 2px; }
+.sw.pro { background: #f0c66a; } .sw.retro { background: var(--retro); margin-left: 10px; }
+
+#bar { position: fixed; left: 16px; right: 16px; bottom: 14px; padding: 10px 14px 8px;
+  background: var(--glass); border: 1px solid rgba(216, 180, 106, .28); border-radius: 10px; backdrop-filter: blur(6px); }
+#bar .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#bar .sep { flex: 1; }
+button { font: inherit; color: var(--ink); background: rgba(216, 180, 106, .08); border: 1px solid rgba(216, 180, 106, .35);
+  border-radius: 6px; padding: 4px 11px; cursor: pointer; min-height: 30px; }
+button:hover { background: rgba(216, 180, 106, .18); }
+button.on { background: var(--brass); color: #1b130a; border-color: var(--brass); }
+#play { min-width: 40px; }
+.speed { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+#o-speed { min-width: 92px; color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--brass); }
+#speed { width: 150px; }
+#time { width: 100%; margin: 8px 0 0; }
+input[type=datetime-local] { font: inherit; color: var(--ink); background: rgba(0,0,0,.3); border: 1px solid rgba(216,180,106,.35); border-radius: 6px; padding: 3px 6px; color-scheme: dark; }
