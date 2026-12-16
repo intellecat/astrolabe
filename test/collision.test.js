@@ -5,6 +5,7 @@ import { createEphemeraSync } from '@astrologer/ephemera';
 import { JD_MIN, JD_MAX } from '../src/astro/sky.js';
 import { buildOrrery } from '../src/orrery.js';
 import { findCollisions } from '../src/mech/collision.js';
+import { CITIES } from '../src/astro/houses.js';
 
 const eph = createEphemeraSync();
 const stub = () => new THREE.MeshBasicMaterial();
@@ -20,14 +21,16 @@ test('no two parts of the whole orrery ever pass through each other', () => {
   for (let jd = JD_MIN + 1; jd < JD_MAX; jd += 5.3) times.push(jd);
   const t0 = eph.julianDate(2024, 6, 1);
   for (let jd = t0; jd < t0 + 730; jd += 1 / 8) times.push(jd);
-  for (const jd of times) {
-    orrery.update(eph, jd);
+  // Dial bezels turn daily: alternate sites so they sweep every angle against every deck.
+  const sites = [CITIES[0], CITIES[8], CITIES[12]];
+  times.forEach((jd, i) => {
+    orrery.update(eph, jd, sites[i % 3]);
     scene.updateMatrixWorld(true);
     for (const h of findCollisions(orrery.proxies, orrery.allowed)) {
       const key = `${h.a} × ${h.b}`;
       seen.set(key, Math.max(seen.get(key) ?? 0, h.depth));
     }
-  }
+  });
   const report = [...seen].map(([k, d]) => `${k}: ${d.toFixed(3)}`).join('\n');
   assert.equal(seen.size, 0, `collisions:\n${report}`);
 });

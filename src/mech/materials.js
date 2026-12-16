@@ -114,6 +114,95 @@ function ringTexture(inner, size = 512) {
   });
 }
 
+const SIGN_GLYPHS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
+const SIGN_CN = ['白羊', '金牛', '双子', '巨蟹', '狮子', '处女', '天秤', '天蝎', '射手', '摩羯', '水瓶', '双鱼'];
+// Enamel by element: fire, earth, air, water.
+const ENAMEL = ['#a3231a', '#22552c', '#1f6f86', '#1b2f6e']; // all dark enough to read on brass
+const GLYPH_FONT = '"Noto Sans Symbols 2","Segoe UI Symbol","Apple Symbols","DejaVu Sans",serif';
+const CJK_FONT = '"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif';
+
+/**
+ * Draws an engraved dial face twice — colour, and a metalness/roughness map
+ * (G = roughness, B = metalness) — so engraving and enamel read as non-metal.
+ * Coordinates: canvas centre = axis, angle θ = ecliptic longitude CCW,
+ * radius in world units mapped so the ring's outer edge touches the canvas edge.
+ */
+function dialFace(rOut, draw, size = 4096) {
+  const make = (mode) => canvas(size, (g, S) => {
+    const k = S / 2 / rOut;
+    const P = {
+      brass: mode === 'color' ? '#c9a050' : 'rgb(0,84,255)', // roughness .33, metal
+      engrave: mode === 'color' ? '#2a1a0b' : 'rgb(0,150,0)', // dark lacquer in the cuts
+      enamel: (c) => (mode === 'color' ? c : 'rgb(0,70,0)'), // glossy, non-metal
+    };
+    g.fillStyle = P.brass;
+    g.fillRect(0, 0, S, S);
+    const xy = (r, a) => [S / 2 + r * k * Math.cos(a), S / 2 - r * k * Math.sin(a)];
+    const circle = (r, w) => { g.strokeStyle = P.engrave; g.lineWidth = w * k; g.beginPath(); g.arc(S / 2, S / 2, r * k, 0, Math.PI * 2); g.stroke(); };
+    const radial = (a, r0, r1, w) => { g.strokeStyle = P.engrave; g.lineWidth = w * k; g.beginPath(); g.moveTo(...xy(r0, a)); g.lineTo(...xy(r1, a)); g.stroke(); };
+    /** Text centred at (r, a), its top pointing outward. */
+    const text = (str, r, a, px, font, fill) => {
+      g.save();
+      g.translate(...xy(r, a));
+      g.rotate(Math.PI / 2 - a);
+      // CSS font shorthand: weight must precede size.
+      const [weight, family] = font.startsWith('bold ') ? ['bold ', font.slice(5)] : ['', font];
+      g.font = `${weight}${px * k}px ${family}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = fill;
+      g.fillText(str, 0, 0);
+      g.restore();
+    };
+    draw({ g, k, P, circle, radial, text });
+  });
+  return { color: make('color'), mr: make('mr') };
+}
+
+function zodiacFace({ rIn, rOut }) {
+  return dialFace(rOut, ({ P, circle, radial, text }) => {
+    const tickOut = rOut - 0.05, tickIn = rOut - 0.36, glyphR = rOut - 0.68, nameR = rIn + 0.2;
+    circle(tickOut, 0.02); circle(tickIn, 0.016); circle(rIn + 0.05, 0.02);
+    for (let d = 0; d < 360; d++) {
+      const a = d * Math.PI / 180;
+      const len = d % 10 === 0 ? 0.31 : d % 5 === 0 ? 0.2 : 0.11;
+      radial(a, tickOut, tickOut - len, d % 5 === 0 ? 0.022 : 0.013);
+    }
+    for (let s = 0; s < 12; s++) {
+      radial(s * Math.PI / 6, tickOut, rIn + 0.05, 0.032); // sign boundary
+      const mid = (s * 30 + 15) * Math.PI / 180;
+      text(`${SIGN_GLYPHS[s]}\uFE0E`, glyphR, mid, 0.56, `bold ${GLYPH_FONT}`, P.enamel(ENAMEL[s % 4]));
+      text(SIGN_CN[s], nameR, mid, 0.21, `bold ${CJK_FONT}`, P.engrave);
+      for (const d of [10, 20]) text(String(d), tickIn - 0.11, (s * 30 + d) * Math.PI / 180, 0.13, 'bold Georgia,serif', P.engrave);
+    }
+  });
+}
+
+function houseFace({ rIn, rOut }) {
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  return dialFace(rOut, ({ P, circle, radial, text }) => {
+    circle(rOut - 0.04, 0.018); circle(rIn + 0.04, 0.018);
+    for (let h = 0; h < 12; h++) {
+      radial(h * Math.PI / 6, rOut - 0.04, rIn + 0.04, 0.028);
+      // Drawn with house I over the first sign; the ring turns by whole signs.
+      text(ROMAN[h], (rIn + rOut) / 2, (h * 30 + 15) * Math.PI / 180, 0.27, 'bold Georgia,"Times New Roman",serif', h === 0 ? P.enamel('#7a1d14') : P.engrave);
+    }
+  });
+}
+
+/** Small engraved label for a pointer (transparent background). */
+function labelCanvas(str) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 86;
+  const g = c.getContext('2d');
+  g.font = `600 56px ${CJK_FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f4e6c4';
+  g.fillText(str, 256, 46);
+  return c;
+}
+
 export function createMaterials(renderer) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const tex = (c, { repeat = 1, srgb = false } = {}) => {
@@ -172,5 +261,33 @@ export function createMaterials(renderer) {
   for (const k of ['jupiter', 'saturn']) looks[k].ball.map.wrapS = looks[k].ball.map.wrapT = THREE.ClampToEdgeWrapping;
   looks.saturn.ring.map.wrapS = looks.saturn.ring.map.wrapT = THREE.ClampToEdgeWrapping;
 
-  return { brassDisc, brassLinear, brassDark, steel, blued, wood, earth, mars, looks };
+  /** Dial face material: engraved colour + metalness/roughness, mapped to a ring of outer radius r. */
+  const faceMaterial = (face, r) => {
+    const fit = (c, srgb) => {
+      const t = tex(c, { srgb });
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.repeat.set(1 / (2 * r), 1 / (2 * r)); // cap UVs are the shape's (x, y)
+      t.offset.set(0.5, 0.5);
+      return t;
+    };
+    const mr = fit(face.mr, false);
+    return new THREE.MeshPhysicalMaterial({ map: fit(face.color, true), metalnessMap: mr, roughnessMap: mr, metalness: 1, roughness: 1, clearcoat: 0.25, clearcoatRoughness: 0.3 });
+  };
+  const labelCache = new Map();
+  const label = (str) => {
+    if (!labelCache.has(str)) {
+      const t = tex(labelCanvas(str), { srgb: true });
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      labelCache.set(str, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
+    }
+    return labelCache.get(str);
+  };
+
+  return {
+    brassDisc, brassLinear, brassDark, steel, blued, wood, earth, mars, looks, label,
+    /** Built lazily by the dial (needs its radii). */
+    dialFaces(dial) {
+      return { zodiacFace: faceMaterial(zodiacFace(dial.zodiac), dial.zodiac.rOut), houseFace: faceMaterial(houseFace(dial.houses), dial.houses.rOut) };
+    },
+  };
 }

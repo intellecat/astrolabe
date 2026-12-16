@@ -26,8 +26,8 @@ export function createStage(container) {
   const key = new THREE.DirectionalLight('#fff1d6', 2.4);
   key.position.set(10, 20, 8);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
+  key.shadow.mapSize.set(4096, 4096);
+  Object.assign(key.shadow.camera, { left: -13.5, right: 13.5, top: 13.5, bottom: -13.5, near: 1, far: 70 });
   key.shadow.bias = -0.0004;
   key.shadow.radius = 3;
   key.shadow.normalBias = 0.02;
@@ -36,7 +36,7 @@ export function createStage(container) {
 
   const aspect = container.clientWidth / container.clientHeight;
   const persp = new THREE.PerspectiveCamera(34, aspect, 0.1, 200);
-  persp.position.set(15.5, 9.8, 17.5);
+  persp.position.set(18.5, 12, 21);
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   ortho.position.set(0, 40, 0);
   ortho.up.set(0, 0, -1); // λ = 0° to the right, increasing counter-clockwise
@@ -47,13 +47,13 @@ export function createStage(container) {
   orbit.enableDamping = true;
   orbit.maxPolarAngle = Math.PI * 0.49;
   orbit.minDistance = 4;
-  orbit.maxDistance = 45;
+  orbit.maxDistance = 60;
   const pan = new OrbitControls(ortho, renderer.domElement);
   pan.enableRotate = false;
   pan.screenSpacePanning = true;
   pan.enabled = false;
 
-  const stage = { renderer, scene, key, persp, ortho, orbit, pan, camera: persp, view: '3d', viewRadius: 9.6, onResize: [] };
+  const stage = { renderer, scene, key, persp, ortho, orbit, pan, camera: persp, view: '3d', viewRadius: 12.9, onResize: [] };
 
   function fitOrtho() {
     const a = container.clientWidth / container.clientHeight;

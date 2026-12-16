@@ -40,7 +40,7 @@ input[type=range] { accent-color: var(--brass); }
 #time { width: 100%; margin: 8px 0 0; }
 input[type=datetime-local] { font: inherit; color: var(--ink); background: rgba(0,0,0,.3); border: 1px solid rgba(216,180,106,.35); border-radius: 6px; padding: 3px 6px; color-scheme: dark; }
 dd.bad { color: var(--retro); font-weight: 600; }
-.when { margin: 0 0 6px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+.when { margin: 0 0 8px; line-height: 1.5; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
 table.bodies { border-collapse: collapse; margin: 0 0 10px; width: 100%; }
 .bodies td { padding: 2px 6px 2px 0; font-size: 13px; }
 .bodies td.g { color: var(--brass); font-size: 15px; width: 20px; }
@@ -48,3 +48,11 @@ table.bodies { border-collapse: collapse; margin: 0 0 10px; width: 100%; }
 .bodies td.st { width: 28px; text-align: center; }
 .bodies td.st.retro { background: var(--retro); color: #1a0d08; border-radius: 4px; font-size: 12px; }
 .bodies td.st.station { background: var(--brass); color: #1a0d08; border-radius: 4px; font-size: 12px; }
+.when .ut { color: var(--muted); font-size: 12px; }
+.site { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+.site label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.site input, .site select { width: 100%; min-width: 0; font: inherit; font-size: 13px; color: var(--ink); background: rgba(0,0,0,.3);
+  border: 1px solid rgba(216,180,106,.35); border-radius: 6px; padding: 3px 6px; color-scheme: dark; }
+.bodies th { color: var(--muted); font-weight: normal; font-size: 11.5px; text-align: left; padding: 0 6px 2px 0; }
+.bodies td.h { color: var(--brass); font-family: Georgia, serif; width: 34px; }
+button.on.held { background: rgba(216,180,106,.45); }

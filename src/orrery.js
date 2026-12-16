@@ -5,6 +5,7 @@ import { skyAt } from './astro/sky.js';
 import { solvePlanet, solveSimple, PLANETS } from './astro/rig.js';
 import { buildEpicycleDeck, buildArmDeck, DECK } from './mech/layer.js';
 import { buildColumn } from './mech/column.js';
+import { buildDial, DIAL } from './mech/dial.js';
 
 /**
  * Top to bottom, in the Ptolemaic order. Lower decks are wider, so from the
@@ -68,8 +69,13 @@ export function buildOrrery(mats, looks = {}) {
   const column = buildColumn({ tubes: colTubes, earthY, earthR: EARTH_R, postR: POST_R }, mats);
   group.add(column.group);
 
+  // Dial faces need canvases (browser only); tests fall back to plain materials.
+  const dialMats = typeof mats.dialFaces === 'function' ? Object.assign(Object.create(mats), mats.dialFaces(DIAL)) : mats;
+  const dial = buildDial(dialMats);
+  group.add(dial.group);
+
   const decks = Object.fromEntries(built.map((d) => [d.name, d]));
-  const proxies = [...built.flatMap((d) => d.proxies), ...column.proxies];
+  const proxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies];
   const allowed = new Set(built.flatMap((d) => [...d.allowed]));
   const meshPairs = built.flatMap((d) => d.meshPairs);
 
@@ -82,13 +88,21 @@ export function buildOrrery(mats, looks = {}) {
   const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [name]);
 
   return {
-    group, decks, column, proxies, allowed, meshPairs, earthY,
+    group, decks, column, dial, proxies, allowed, meshPairs, earthY,
     order: DECKS.map((d) => d.name),
-    /** Drive every deck to jd; returns the solved state per body. */
-    update(eph, jd) {
+    /**
+     * Drive every deck to jd and, given an observing site, the ASC/MC bezels.
+     * @param {{lat:number, lon:number}} [site] degrees, north and east positive
+     * @returns per-body solved state, plus `angles` {asc, mc} when a site is given
+     */
+    update(eph, jd, site, { snapHouses = true } = {}) {
       const sky = skyAt(eph, jd);
       const state = {};
       for (const d of built) { state[d.name] = solve(d.name, sky, jd); d.update(state[d.name]); }
+      if (site) {
+        state.angles = eph.ascMc(jd, site.lon, site.lat);
+        dial.update(state.angles.asc, state.angles.mc, { snap: snapHouses });
+      }
       return state;
     },
     /** Ball position (plan) and retrograde flag of one body at jd, for trails. */

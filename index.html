@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>黄铜地心天象仪</title>
-    <meta name="claude:search" content="A 3D brass geocentric orrery built with Three.js: seven tiers of involute gear trains on coaxial tubes drive the Sun, Moon and five planets on deferents and epicycles over a walnut plinth, and their trails trace retrograde loops. Users play, pause, reverse and scrub time from 1550 to 2650, switch between a 3D side view and a top-down chart view, and toggle trails and gears. Also called a mechanical planetarium or astrolabe-style orrery." />
+    <meta name="claude:search" content="A 3D brass geocentric orrery built with Three.js: seven tiers of involute gear trains on coaxial tubes drive the Sun, Moon and five planets on deferents and epicycles over a walnut plinth, and their trails trace retrograde loops. A fixed zodiac ring, a whole-sign house ring and Ascendant/Midheaven bezels on the plinth turn with the chosen place and time zone. Users play, pause, reverse and scrub time from 1550 to 2650, switch between a 3D side view and a top-down chart view with the Ascendant on the left, and toggle trails and gears. Also called a mechanical planetarium or astrolabe-style orrery." />
   </head>
   <body>
     <div id="view"></div>
@@ -12,10 +12,21 @@
 
     <aside id="panel">
       <h1>黄铜地心天象仪</h1>
-      <p class="sub">阶段二 · 七曜均轮—本轮</p>
-      <p class="when" id="o-date">—</p>
-      <table class="bodies"><tbody id="bodies"></tbody></table>
+      <p class="sub">阶段三 · 黄道十二宫 · 整宫制</p>
+      <p class="when"><span id="o-local">—</span><br /><span id="o-ut" class="ut">—</span></p>
+      <div class="site">
+        <select id="city" aria-label="地点"></select>
+        <select id="tz" aria-label="时区"></select>
+        <label>纬度 <input id="lat" type="number" step="0.0001" min="-89.9" max="89.9" /></label>
+        <label>经度 <input id="lon" type="number" step="0.0001" min="-180" max="180" /></label>
+      </div>
+      <table class="bodies">
+        <thead><tr><th></th><th></th><th>黄经</th><th title="整宫制">宫</th><th></th></tr></thead>
+        <tbody id="bodies"></tbody>
+      </table>
       <dl>
+        <dt>上升 ASC</dt><dd id="o-asc">—</dd>
+        <dt>天顶 MC</dt><dd id="o-mc">—</dd>
         <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>
         <dt title="每帧检测零件之间是否相互穿透">零件干涉</dt><dd id="o-clash">—</dd>
       </dl>
@@ -28,11 +39,12 @@
         <button id="play" title="播放 / 暂停（空格）">⏸</button>
         <button id="rev" title="时间倒流">⇄</button>
         <label class="speed">速度 <input id="speed" type="range" min="0" max="1000" step="1" /><span id="o-speed"></span></label>
-        <input id="date" type="datetime-local" title="跳转到 UTC 时刻" />
+        <input id="date" type="datetime-local" title="跳转到所选地点的当地时间" />
         <button id="preset" title="跳到 2024-10，观看 2024-12-06 → 2025-02-24 逆行">火星逆行 2024–25</button>
         <span class="sep"></span>
         <button id="v3d" class="on">3D 侧视</button>
         <button id="vtop">顶视排盘</button>
+        <button id="follow" class="on" aria-pressed="true" title="顶视时让上升点固定在左侧；播放快于 1 小时/秒时暂停跟随">跟随上升</button>
         <button id="trail" title="显示 / 隐藏运行轨迹" aria-pressed="false">轨迹</button>
         <button id="gears" class="on">齿轮</button>
       </div>

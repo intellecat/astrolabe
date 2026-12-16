@@ -1,6 +1,9 @@
 import { fromWasm } from '@astrologer/ephemera';
 import wasmUrl from '@astrologer/ephemera/wasm/ephemeris-1as.wasm?url';
 import { clampJd, JD_MIN, JD_MAX, formatLon } from './astro/sky.js';
+import { CITIES, ROMAN, wholeSignHouse } from './astro/houses.js';
+import { localToJd, jdToLocal, fmtOffset, validZone } from './astro/time.js';
+import { DIAL } from './mech/dial.js';
 import { createMaterials } from './mech/materials.js';
 import { measureMesh } from './mech/check.js';
 import { findCollisions } from './mech/collision.js';
@@ -29,7 +32,7 @@ async function main() {
   const mats = createMaterials(stage.renderer);
   const { scene } = stage;
 
-  scene.add(buildPlinth(mats));
+  scene.add(buildPlinth(mats, DIAL.plinthR));
   const orrery = buildOrrery(mats, mats.looks);
   scene.add(orrery.group);
 
@@ -53,10 +56,10 @@ async function main() {
   stage.onResize.push(syncRes);
 
   // --- read-out table ---------------------------------------------------------
-  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="st"></td></tr>`).join('');
+  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="h"></td><td class="st"></td></tr>`).join('');
   const rows = Object.fromEntries(orrery.order.map((n) => {
     const r = $(`row-${n}`);
-    return [n, { lon: r.querySelector('.lon'), st: r.querySelector('.st') }];
+    return [n, { lon: r.querySelector('.lon'), h: r.querySelector('.h'), st: r.querySelector('.st') }];
   }));
 
   // --- time -------------------------------------------------------------------
@@ -64,7 +67,41 @@ async function main() {
     const d = new Date();
     return eph.utcToJd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).jdUt;
   };
-  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true }; // trails start hidden
+  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true }; // trails start hidden
+
+  // --- observing site (remembered in this browser) ------------------------------
+  const loadSite = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem('orrery.site'));
+      if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && validZone(v.tz)) return v;
+    } catch { /* storage unavailable */ }
+    return { ...CITIES[0] };
+  };
+  S.site = loadSite();
+  const saveSite = () => { try { localStorage.setItem('orrery.site', JSON.stringify(S.site)); } catch { /* ignore */ } };
+  const ownZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = [...new Set([...CITIES.map((c) => c.tz), 'UTC', ownZone].filter(validZone))];
+  $('tz').innerHTML = zones.map((z) => `<option value="${z}">${z}</option>`).join('');
+  $('city').innerHTML = [...CITIES.map((c, i) => `<option value="${i}">${c.name}</option>`), '<option value="custom">自定义</option>'].join('');
+  const showSite = () => {
+    const i = CITIES.findIndex((c) => c.lat === S.site.lat && c.lon === S.site.lon && c.tz === S.site.tz);
+    $('city').value = i >= 0 ? String(i) : 'custom';
+    $('tz').value = S.site.tz;
+    $('lat').value = S.site.lat;
+    $('lon').value = S.site.lon;
+  };
+  showSite();
+  $('city').onchange = (e) => { if (e.target.value !== 'custom') { S.site = { ...CITIES[+e.target.value] }; showSite(); saveSite(); } };
+  $('tz').onchange = (e) => { S.site = { ...S.site, name: '自定义', tz: e.target.value }; showSite(); saveSite(); };
+  for (const id of ['lat', 'lon']) {
+    $(id).onchange = (e) => {
+      const v = +e.target.value, lim = id === 'lat' ? 89.9 : 180;
+      if (!Number.isFinite(v) || Math.abs(v) > lim) { showSite(); return; }
+      S.site = { ...S.site, name: '自定义', [id]: v };
+      showSite();
+      saveSite();
+    };
+  }
 
   // Speed slider: logarithmic, real-time (1/86400 d/s) … 100 d/s.
   const LMIN = Math.log10(1 / 86400), LMAX = Math.log10(100);
@@ -75,11 +112,7 @@ async function main() {
   // --- UI ---------------------------------------------------------------------
   $('speed').value = sliderFromSpeed(S.speed);
   const pad = (n) => String(n).padStart(2, '0');
-  const fmtDate = (jd) => {
-    const c = eph.calendarDate(jd);
-    const h = (c.day % 1) * 24, mi = Math.floor((h % 1) * 60);
-    return `${c.year}-${pad(c.month)}-${pad(Math.floor(c.day))} ${pad(Math.floor(h))}:${pad(mi)} UT`;
-  };
+  const fmt = (t) => `${t.year}-${pad(t.month)}-${pad(t.day)} ${pad(t.hour)}:${pad(t.minute)}`;
   const setPlay = (p) => { S.playing = p; $('play').textContent = p ? '⏸' : '▶'; };
   const setSpeed = (s) => { S.speed = s; $('speed').value = sliderFromSpeed(s); };
   $('play').onclick = () => setPlay(!S.playing);
@@ -93,10 +126,27 @@ async function main() {
   $('preset').onclick = () => { S.jd = eph.utcToJd(2024, 10, 1).jdUt; setSpeed(6); setTrails(true); S.dir = 1; $('rev').classList.remove('on'); setPlay(true); };
   $('date').onchange = (e) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(e.target.value);
-    if (m) { const r = eph.utcToJd(+m[1], +m[2], +m[3], +m[4], +m[5], 0); if (r) S.jd = clampJd(r.jdUt); }
+    // Local wall-clock time at the chosen site.
+    if (m) { const r = localToJd(eph, { year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5] }, S.site.tz); if (r) S.jd = clampJd(r.jdUt); }
   };
   const viewBtns = { '3d': $('v3d'), top: $('vtop') };
   for (const [v, b] of Object.entries(viewBtns)) b.onclick = () => { stage.setView(v); Object.values(viewBtns).forEach((x) => x.classList.toggle('on', x === b)); };
+  $('follow').onclick = () => {
+    S.follow = !S.follow;
+    $('follow').classList.toggle('on', S.follow);
+    $('follow').setAttribute('aria-pressed', S.follow);
+  };
+  // Top view: roll the camera so the Ascendant sits on the left (standard chart);
+  // without following, 0° Aries is on the right. Faster than ~1 h/s the roll is held.
+  const FOLLOW_MAX_SPEED = 1 / 24;
+  let chartUp = (180 - 90) * Math.PI / 180;
+  const rollChart = (asc) => {
+    const fast = S.playing && S.speed > FOLLOW_MAX_SPEED;
+    if (S.follow && !fast) chartUp = ((asc - 90) * Math.PI) / 180;
+    else if (!S.follow) chartUp = Math.PI / 2;
+    stage.ortho.up.set(Math.cos(chartUp), 0, -Math.sin(chartUp));
+    $('follow').classList.toggle('held', S.follow && fast);
+  };
   const setTrails = (on) => {
     S.showTrail = on;
     Object.values(trails).forEach((t) => { t.line.visible = on; });
@@ -128,7 +178,10 @@ async function main() {
     }
     S.jd = clampJd(S.jd);
 
-    const state = orrery.update(eph, S.jd);
+    const state = orrery.update(eph, S.jd, S.site, { snapHouses: false });
+    orrery.dial.tick(dt);
+    const { asc, mc } = state.angles;
+    rollChart(asc);
     if (S.showTrail) for (const n of orrery.order) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
 
     scene.updateMatrixWorld();
@@ -143,10 +196,15 @@ async function main() {
 
     stage.render();
 
-    text($('o-date'), fmtDate(S.jd));
+    const loc = jdToLocal(eph, S.jd, S.site.tz);
+    text($('o-local'), `${fmt(loc)}  ${S.site.name} ${fmtOffset(loc.offMin)}`);
+    text($('o-ut'), `UT ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
+    text($('o-asc'), formatLon(asc));
+    text($('o-mc'), formatLon(mc));
     for (const n of orrery.order) {
       const st = state[n];
       text(rows[n].lon, formatLon(st.lambda));
+      text(rows[n].h, ROMAN[wholeSignHouse(st.lambda, asc) - 1]);
       const label = n === 'sun' || n === 'moon' ? '' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '';
       text(rows[n].st, label);
       rows[n].st.className = `st ${label === '逆' ? 'retro' : label === '留' ? 'station' : ''}`;
