@@ -25,9 +25,17 @@ export function gearDims({ Z, m, pressureDeg = 20 }) {
   };
 }
 
-export function gearShape({ Z, m, pressureDeg = 20, backlash = 0.05, bore = 0, spokes = 0 }) {
+/**
+ * Tooth outlines:
+ *  'pointed' (default) – hand-filed, ogival teeth as on 16th-century clock and
+ *     instrument wheels: flanks bow inward from a broad root to a near point.
+ *     Same pitch and depth as the involute, so meshing phases are unchanged.
+ *  'involute' – the modern profile.
+ */
+export function gearShape({ Z, m, pressureDeg = 20, backlash = 0.05, bore = 0, spokes = 0, style = 'pointed' }) {
   const { rp, rb, ra, rf } = gearDims({ Z, m, pressureDeg });
   const pitch = (2 * Math.PI) / Z;
+  if (style === 'pointed') return finishShape(pointedOutline(Z, rf, ra, pitch), { Z, m, rp, rf, bore, spokes });
   // Angular half-thickness at the pitch circle, then the flank angle at the base circle.
   const half = Math.PI / (2 * Z) - (backlash * m) / (2 * rp);
   const offs = half + inv(Math.acos(rb / rp));
@@ -48,6 +56,26 @@ export function gearShape({ Z, m, pressureDeg = 20, backlash = 0.05, bore = 0, s
     if (rf < rb) at(rb, c + offs);
     arc(rf, c + offs, c + pitch / 2, 2); // root, right half
   }
+  return finishShape(pts, { Z, m, rp, rf, bore, spokes });
+}
+
+/** Ogival teeth: angular half-width aRoot·(1−t)^0.8 + aTip·t from root (t=0) to tip (t=1). */
+function pointedOutline(Z, rf, ra, pitch) {
+  const aRoot = 0.4 * pitch, aTip = 0.035 * pitch;
+  const hw = (t) => aRoot * (1 - t) ** 0.8 + aTip * t;
+  const pts = [];
+  const at = (r, a) => pts.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
+  const N = 9;
+  for (let k = 0; k < Z; k++) {
+    const c = k * pitch;
+    at(rf, c - pitch / 2);
+    for (let i = 0; i <= N; i++) { const t = i / N; at(rf + (ra - rf) * t, c - hw(t)); }
+    for (let i = N; i >= 0; i--) { const t = i / N; at(rf + (ra - rf) * t, c + hw(t)); }
+  }
+  return pts;
+}
+
+function finishShape(pts, { m, rp, rf, bore, spokes }) {
   const shape = new THREE.Shape(pts);
 
   if (bore > 0) {

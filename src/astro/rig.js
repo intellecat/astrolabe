@@ -22,11 +22,15 @@ export const MEAN = {
   mars: [355.433, 0.52402068],
   jupiter: [34.35148, 0.08308529],
   saturn: [50.07747, 0.03344414],
+  node: [125.04452, -0.0529537648], // Moon's mean ascending node, regressing
 };
 export const meanLon = (name, jd) => MEAN[name][0] + MEAN[name][1] * (jd - J2000);
 
 /** Epicycle radius / deferent radius (mean orbit radii ratio). */
 export const PLANETS = {
+  // The Moon has no epicycle (k = 0); its 'epicycle' gear still follows the
+  // Sun, which turns the half-silvered phase ball to face the Sun.
+  moon: { kind: 'outer', k: 0 },
   mercury: { kind: 'inner', k: 0.387 },
   venus: { kind: 'inner', k: 0.723 },
   mars: { kind: 'outer', k: 0.656 },

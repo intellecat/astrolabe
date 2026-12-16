@@ -1,6 +1,7 @@
-// Materials for an antique instrument: aged, unlacquered brass with a soft
-// sheen and patina, blackened iron, oiled walnut, hand-painted planet balls,
-// and an engraved dial in the manner of an 18th-century maker.
+// Materials for a 16th-century German instrument (Augsburg / Nuremberg / Kassel):
+// fire-gilt brass, worn and darker in the recesses; blued steel; an ebonised
+// case; a silvered dial engraved and filled with black wax; painted planet
+// balls, a gilt Sun with a face, and a half-silvered Moon that shows its phase.
 //
 // Note on maps: three.js MULTIPLIES roughness by roughnessMap.g (and
 // metalness by metalnessMap.b), so every such map here stays close to 1 and
@@ -73,13 +74,13 @@ function patinaTexture(size = 1024) {
 function woodTexture(size = 1024) {
   return canvas(size, (g, s) => {
     const base = g.createLinearGradient(0, 0, 0, s);
-    base.addColorStop(0, '#33200f'); base.addColorStop(0.5, '#26170b'); base.addColorStop(1, '#311d0d');
+    base.addColorStop(0, '#120b07'); base.addColorStop(0.5, '#0c0705'); base.addColorStop(1, '#110a06');
     g.fillStyle = base;
     g.fillRect(0, 0, s, s);
     let y = 0;
     while (y < s) {
       const w = 6 + Math.random() * 26;
-      g.fillStyle = `hsla(${20 + Math.random() * 10}, 45%, ${12 + Math.random() * 10}%, ${0.25 + Math.random() * 0.3})`;
+      g.fillStyle = `hsla(${18 + Math.random() * 10}, 30%, ${5 + Math.random() * 7}%, ${0.25 + Math.random() * 0.3})`;
       g.beginPath();
       g.moveTo(0, y);
       for (let x = 0; x <= s; x += 16) g.lineTo(x, y + Math.sin(x * 0.006 + y) * 5);
@@ -162,9 +163,10 @@ function ringTexture(inner, size = 512) {
 const GLYPHS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
 const SIGNS_LA = ['ARIES', 'TAVRVS', 'GEMINI', 'CANCER', 'LEO', 'VIRGO', 'LIBRA', 'SCORPIO', 'SAGITTARIVS', 'CAPRICORNVS', 'AQVARIVS', 'PISCES'];
 const MONTHS_LA = ['IANVARIVS', 'FEBRVARIVS', 'MARTIVS', 'APRILIS', 'MAIVS', 'IVNIVS', 'IVLIVS', 'AVGVSTVS', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-export const ENGRAVE_FONTS = ['"IM Fell English SC"', '"IM Fell English"', '"Noto Sans Symbols"'];
-const CAPS = '"IM Fell English SC","IM Fell English",Georgia,"Times New Roman",serif';
-const FELL = '"IM Fell English",Georgia,"Times New Roman",serif';
+export const ENGRAVE_FONTS = ['"EB Garamond"', '"Noto Sans Symbols"'];
+// Garamond: cut in Paris in the 1540s, the roman of the late Renaissance.
+const CAPS = '"EB Garamond",Garamond,Georgia,"Times New Roman",serif';
+const FELL = CAPS;
 const SYMB = '"Noto Sans Symbols","Segoe UI Symbol","Apple Symbols","DejaVu Sans",serif';
 
 /**
@@ -176,14 +178,14 @@ const SYMB = '"Noto Sans Symbols","Segoe UI Symbol","Apple Symbols","DejaVu Sans
 function engravedFace(rOut, draw, size = 4096) {
   const make = (mode) => canvas(size, (g, S) => {
     const k = S / 2 / rOut;
-    const ink = mode === 'color' ? '#1d140b' : 'rgb(0,255,0)'; // wax: rough, non-metal
-    g.fillStyle = mode === 'color' ? '#b08a4f' : 'rgb(0,255,255)';
+    const ink = mode === 'color' ? '#15110c' : 'rgb(0,255,0)'; // black wax in the cuts: rough, non-metal
+    g.fillStyle = mode === 'color' ? '#c6c3ba' : 'rgb(0,215,255)'; // silvered plate
     g.fillRect(0, 0, S, S);
     if (mode === 'color') { // a little wear: lighter where hands have polished it
       for (let i = 0; i < 90; i++) {
         const x = Math.random() * S, y = Math.random() * S, r = 60 + Math.random() * 260;
         const gr = g.createRadialGradient(x, y, 0, x, y, r);
-        gr.addColorStop(0, Math.random() < 0.6 ? 'rgba(70,52,28,0.10)' : 'rgba(255,240,205,0.08)');
+        gr.addColorStop(0, Math.random() < 0.6 ? 'rgba(80,62,40,0.12)' : 'rgba(255,250,235,0.08)'); // tarnish, polish
         gr.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = gr;
         g.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -262,6 +264,8 @@ function zodiacCalendarFace({ rIn, rOut }, sunLon) {
       const midDay = Math.floor((monthStart[m] + monthStart[m + 1]) / 2);
       text(MONTHS_LA[m], (calMid + rCal) / 2 - 0.08, sunLon[midDay] * D, 0.115, CAPS, 0.1);
     }
+    // The calendar is Gregorian ("new style", from 1582).
+    text('STYLO NOVO', calOut - 0.24, (sunLon[0] + 3.6) * D, 0.06, CAPS, 0.12);
   });
 }
 
@@ -279,9 +283,9 @@ export function createMaterials(renderer) {
   const lin = linearBrush();
   const pat = patinaTexture();
 
-  // Aged, unlacquered brass: warm, darker than new, a soft broad sheen.
-  const BRASS = '#a9874e';
-  const brassBase = { color: new THREE.Color(BRASS), metalness: 1, roughness: 0.5 };
+  // Fire-gilt brass: warm gold, worn and darker in the recesses (patina map), a soft sheen.
+  const GILT = '#c99c45';
+  const brassBase = { color: new THREE.Color(GILT), metalness: 1, roughness: 0.46 };
 
   /** Brass for a disc-like part of outer radius r: turning marks centred on its axis. */
   const brassDisc = (r) => {
@@ -294,9 +298,69 @@ export function createMaterials(renderer) {
     return new THREE.MeshStandardMaterial({ ...brassBase, roughnessMap: fit(circ, false), map: fit(pat, true) });
   };
   const brassLinear = new THREE.MeshStandardMaterial({ ...brassBase, roughness: 0.48, roughnessMap: tex(lin, { repeat: 2 }), map: tex(pat, { repeat: 0.35, srgb: true }) });
-  const brassDark = new THREE.MeshStandardMaterial({ ...brassBase, color: new THREE.Color('#7f6236'), roughness: 0.56, map: tex(pat, { repeat: 0.6, srgb: true }) });
-  const iron = new THREE.MeshStandardMaterial({ color: '#3b3733', metalness: 0.8, roughness: 0.55, roughnessMap: tex(lin, { repeat: 3 }) });
-  const wood = new THREE.MeshStandardMaterial({ map: tex(woodTexture(), { srgb: true }), roughness: 0.72, metalness: 0 });
+  const brassDark = new THREE.MeshStandardMaterial({ ...brassBase, color: new THREE.Color('#9a7434'), roughness: 0.52, map: tex(pat, { repeat: 0.6, srgb: true }) });
+  // Blued steel: screws, studs, posts and the dragon hand.
+  const iron = new THREE.MeshStandardMaterial({ color: '#27314c', metalness: 0.85, roughness: 0.4, roughnessMap: tex(lin, { repeat: 3 }) });
+  // Ebonised pearwood, satin.
+  const wood = new THREE.MeshStandardMaterial({ map: tex(woodTexture(), { srgb: true }), roughness: 0.5, metalness: 0 });
+
+  /** Moon ball: the half centred on local +X silvered, the other painted night blue. */
+  function moonPhaseMaterial() {
+    const make = (mode) => canvas(512, (g, w, h) => {
+      g.fillStyle = mode === 'color' ? '#1b2442' : 'rgb(0,255,0)';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = mode === 'color' ? '#d4d2cb' : 'rgb(0,150,255)';
+      g.fillRect(w * 0.25, 0, w * 0.5, h); // u ∈ [¼, ¾] faces local +X on a SphereGeometry
+      if (mode === 'color') for (let i = 0; i < 40; i++) { // a few gilt stars on the night side
+        const u = Math.random() < 0.5 ? Math.random() * 0.23 : 0.77 + Math.random() * 0.23;
+        g.fillStyle = 'rgba(214,170,76,0.9)';
+        g.beginPath(); g.arc(u * w, (0.15 + Math.random() * 0.7) * h, 1.6, 0, Math.PI * 2); g.fill();
+      }
+    }, 256);
+    const map = tex(make('color'), { srgb: true }), mr = tex(make('mr'));
+    for (const t of [map, mr]) t.wrapT = THREE.ClampToEdgeWrapping;
+    return new THREE.MeshStandardMaterial({ map, metalnessMap: mr, roughnessMap: mr, metalness: 1, roughness: 0.55 });
+  }
+
+  /** A Renaissance sun face in relief: drawn once as a height map, then shaded gilt. */
+  function sunFaceMaterial() {
+    const draw = (g, S, mode) => {
+      const c = S / 2, k = S / 2;
+      const H = (v) => (mode === 'height' ? `rgb(${v},${v},${v})` : `rgba(60,38,10,${(1 - v / 255) * 0.75})`);
+      g.fillStyle = mode === 'height' ? 'rgb(120,120,120)' : '#d6aa4c';
+      g.fillRect(0, 0, S, S);
+      const blob = (x, y, r, v0, v1) => {
+        const gr = g.createRadialGradient(c + x * k, c - y * k, 0, c + x * k, c - y * k, r * k);
+        gr.addColorStop(0, H(v0)); gr.addColorStop(1, mode === 'height' ? H(v1).replace('rgb', 'rgba').replace(')', ',0)') : 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(c + x * k, c - y * k, r * k, 0, Math.PI * 2); g.fill();
+      };
+      const stroke = (pts, w, v) => {
+        g.strokeStyle = H(v); g.lineWidth = w * k; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(c + x * k, c - y * k) : g.moveTo(c + x * k, c - y * k))); g.stroke();
+      };
+      blob(0, 0, 0.98, 170, 120); // the dome of the face
+      blob(-0.42, -0.22, 0.3, 210, 150); blob(0.42, -0.22, 0.3, 210, 150); // cheeks
+      blob(0, 0.55, 0.35, 180, 140); // brow
+      for (const sx of [-1, 1]) {
+        stroke([[sx * 0.62, 0.38], [sx * 0.4, 0.46], [sx * 0.14, 0.4]], 0.07, 225); // eyebrow ridge
+        blob(sx * 0.36, 0.2, 0.16, 70, 120); // eye socket
+        stroke([[sx * 0.54, 0.2], [sx * 0.36, 0.28], [sx * 0.18, 0.2]], 0.035, 230); // upper lid
+        stroke([[sx * 0.52, 0.17], [sx * 0.36, 0.12], [sx * 0.2, 0.17]], 0.02, 200); // lower lid
+        blob(sx * 0.36, 0.19, 0.055, 235, 170); // eyeball
+      }
+      stroke([[0, 0.3], [0.02, 0.05], [0.09, -0.1], [0, -0.14], [-0.09, -0.1]], 0.07, 230); // nose
+      stroke([[-0.26, -0.38], [-0.1, -0.33], [0, -0.35], [0.1, -0.33], [0.26, -0.38]], 0.06, 225); // upper lip
+      stroke([[-0.2, -0.42], [0, -0.48], [0.2, -0.42]], 0.07, 215); // lower lip
+      stroke([[-0.24, -0.4], [0.24, -0.4]], 0.015, 70); // the line of the mouth
+      g.lineWidth = 0.05 * k; g.strokeStyle = H(230); g.beginPath(); g.arc(c, c, 0.95 * k, 0, Math.PI * 2); g.stroke(); // rim
+    };
+    const height = canvas(512, (g, S) => draw(g, S, 'height'));
+    const color = canvas(512, (g, S) => { draw(g, S, 'color'); });
+    const bump = tex(height), map = tex(color, { srgb: true });
+    // The cylinder's cap UVs put the drawing upside down on the medallion: turn it.
+    for (const t of [bump, map]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.center.set(0.5, 0.5); t.rotation = Math.PI; }
+    return new THREE.MeshStandardMaterial({ color: '#ffffff', map, bumpMap: bump, bumpScale: 6, metalness: 1, roughness: 0.42 });
+  }
 
   const paint = (colors, o = {}) => {
     const t = tex(paintedTexture(colors, o), { srgb: true });
@@ -304,11 +368,12 @@ export function createMaterials(renderer) {
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.68, metalness: 0 });
   };
   const looks = {
-    moon: { ball: paint(['#c9c3b4', '#a9a394', '#ddd7c8']) },
+    moon: { ball: moonPhaseMaterial() },
     mercury: { ball: paint(['#8f8578', '#a59a8b', '#76695c']) },
     venus: { ball: paint(['#e2d3a8', '#d6c494', '#ece0bc']) },
     // A gilt ball for the Sun, as on period orreries: brighter gold, a touch smoother.
-    sun: { ball: new THREE.MeshStandardMaterial({ color: '#d9a944', metalness: 1, roughness: 0.34, emissive: '#3a2406', map: tex(pat, { srgb: true }) }) },
+    // The gilt Sun: rays (ball) and a face in relief on both sides (face).
+    sun: { ball: new THREE.MeshStandardMaterial({ ...brassBase, color: new THREE.Color('#d6aa4c'), roughness: 0.4, map: tex(pat, { srgb: true }) }), face: sunFaceMaterial() },
     mars: { ball: paint(['#a4492b', '#8d3c22', '#b9603c']) },
     jupiter: { ball: paint(['#cfb08a', '#b38f66', '#e0cba6', '#9c7550'], { bands: true }) },
     saturn: {

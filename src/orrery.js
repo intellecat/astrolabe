@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { skyAt } from './astro/sky.js';
 import { solvePlanet, solveSimple, PLANETS } from './astro/rig.js';
-import { buildEpicycleDeck, buildArmDeck, DECK } from './mech/layer.js';
+import { buildEpicycleDeck, buildArmDeck, buildPointerDeck, DECK } from './mech/layer.js';
 import { buildColumn } from './mech/column.js';
 import { buildDial, DIAL } from './mech/dial.js';
 import { sphere } from './mech/collision.js';
@@ -15,7 +15,11 @@ import { sphere } from './mech/collision.js';
  * R = m(Z + Zi); the ranges below keep every epicycle clear of the column.
  */
 export const DECKS = [
-  { name: 'moon', label: '月', kind: 'arm', R: 1.6, ballR: 0.17 },
+  // The dragon: a hand pointing at the Moon's ascending node (head) and descending node (tail).
+  { name: 'dragon', label: '龙', kind: 'pointer', R: 1.3, source: 'node' },
+  // The Moon rides a gear train like the planets; its 'epicycle' gear follows the
+  // Sun and turns the half-silvered ball so the bright half faces the Sun (the phase).
+  { name: 'moon', label: '月', kind: 'epicycle', Z: 20, Zi: 20, m: 0.04, ballR: 0.17 }, // R 1.6
   { name: 'mercury', label: '水', kind: 'epicycle', Z: 22, Zi: 18, m: 0.06, ballR: 0.15 }, // R 2.4
   { name: 'venus', label: '金', kind: 'epicycle', Z: 30, Zi: 25, m: 0.08, ballR: 0.2 }, // R 4.4
   { name: 'sun', label: '日', kind: 'arm', R: 5.2, ballR: 0.34 },
@@ -35,7 +39,7 @@ const BASE = 0.05; // top of the bearing plate
 export function allocateTubes(decks = DECKS) {
   let r = POST_R + TUBE_GAP;
   const next = () => { const t = { rIn: r, rOut: r + TUBE_WALL }; r += TUBE_WALL + TUBE_GAP; return t; };
-  return decks.map((d) => (d.kind === 'arm' ? { tube: next() } : (() => { const central = next(); return { central, carrier: next() }; })()));
+  return decks.map((d) => (d.kind !== 'epicycle' ? { tube: next() } : (() => { const central = next(); return { central, carrier: next() }; })()));
 }
 
 /**
@@ -53,10 +57,10 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   for (let i = DECKS.length - 1; i >= 0; i--) { // bottom-up
     const s = DECKS[i];
     const look = looks[s.name] ?? {};
-    const common = { ...s, y0: y, ballMat: look.ball ?? mats.brassDark, ringMat: s.ring ? look.ring ?? mats.brassDark : undefined };
-    const d = s.kind === 'arm'
-      ? buildArmDeck({ ...common, tube: tubes[i].tube }, mats)
-      : buildEpicycleDeck({ ...common, k: PLANETS[s.name].k, tubes: tubes[i] }, mats);
+    const common = { ...s, y0: y, ballMat: look.ball ?? mats.brassDark, faceMat: look.face, ringMat: s.ring ? look.ring ?? mats.brassDark : undefined };
+    const d = s.kind === 'pointer' ? buildPointerDeck({ ...common, tube: tubes[i].tube }, mats)
+      : s.kind === 'arm' ? buildArmDeck({ ...common, tube: tubes[i].tube }, mats)
+        : buildEpicycleDeck({ ...common, k: PLANETS[s.name].k, tubes: tubes[i] }, mats);
     built[i] = d;
     group.add(d.group);
     y = d.topY + DECK_CLEARANCE + DECK.flangeH;
@@ -74,7 +78,7 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   const colTubes = [{ name: '地球立柱', body: 'static', rIn: 0, rOut: POST_R, top: earthY - EARTH_R * 0.9, mat: 'iron' }];
   DECKS.forEach((s, i) => {
     const d = built[i];
-    if (s.kind === 'arm') colTubes.push({ name: `${s.label}·驱动管`, body: `${s.name}:arm`, ...tubes[i].tube, top: d.carrierTop });
+    if (s.kind !== 'epicycle') colTubes.push({ name: `${s.label}·驱动管`, body: `${s.name}:arm`, ...tubes[i].tube, top: d.carrierTop });
     else {
       colTubes.push({ name: `${s.label}·中心轮驱动管`, body: `${s.name}:central`, ...tubes[i].central, top: d.centralTop });
       colTubes.push({ name: `${s.label}·均轮驱动管`, body: `${s.name}:carrier`, ...tubes[i].carrier, top: d.carrierTop });
@@ -91,16 +95,20 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   const meshPairs = built.flatMap((d) => d.meshPairs);
 
   /** Solve one body at jd (only the ephemeris calls it needs). */
+  const spec = Object.fromEntries(DECKS.map((s) => [s.name, s]));
   function solve(name, sky, jd) {
-    const pl = decks[name].kind === 'epicycle' ? solvePlanet(name, sky, jd) : solveSimple(name, sky, jd);
-    pl.retro = pl.speed < 0;
+    const kind = decks[name].kind;
+    const pl = kind === 'epicycle' ? solvePlanet(name, sky, jd) : solveSimple(spec[name].source ?? name, sky, jd);
+    pl.retro = kind !== 'pointer' && pl.speed < 0;
     return pl;
   }
-  const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [name]);
+  const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [spec[name].source ?? name]);
 
   return {
     group, decks, column, dial, earth, earthY, proxies, allowed, meshPairs,
     order: DECKS.map((d) => d.name),
+    /** Decks that carry a body (ball or medallion): trails and the read-out table. */
+    bodies: DECKS.filter((d) => d.kind !== 'pointer').map((d) => d.name),
     /**
      * Drive every deck to jd. Given an observing site, also report the
      * Ascendant and Midheaven (read-outs only; the instrument has no horizon).
