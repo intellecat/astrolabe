@@ -159,12 +159,14 @@ async function main() {
     detail = mode;
     const planet = mode?.startsWith('body:') ? mode.slice(5) : null;
     const subject = orrery.decks[planet || 'moon'];
-    stage.setDetail(mode, mode === 'shadows' ? orrery.decks.saturn.gearMeshes[2] : subject.ball);
+    const earthView = mode === 'earth';
+    stage.setDetail(mode, earthView ? orrery.earth : mode === 'shadows' ? orrery.decks.saturn.gearMeshes[2] : subject.ball);
     const base = mode === 'base';
     plinth.visible = orrery.dial.group.visible = orrery.earth.visible = !base;
+    if (earthView) plinth.visible = orrery.dial.group.visible = false;
     if (planet || mode === 'shadows') orrery.earth.visible = false;
     for (const deck of Object.values(orrery.decks)) {
-      deck.group.visible = !base && (!planet || deck === subject) &&
+      deck.group.visible = !base && !earthView && (!planet || deck === subject) &&
         (mode !== 'train' || deck.name === 'moon') &&
         (mode !== 'shadows' || deck.name === 'saturn');
     }
@@ -175,15 +177,20 @@ async function main() {
     stage.setView(v);
     setDetail(null);
   };
-  const shortcuts = { KeyM: 'phase', KeyG: 'train', KeyB: 'base', KeyS: 'shadows' };
+  const shortcuts = { KeyZ: 'dial', KeyE: 'earth', KeyM: 'phase', KeyG: 'train', KeyB: 'base', KeyS: 'shadows' };
   orrery.order.forEach((name,i) => { shortcuts['Digit' + (i + 1)] = 'body:' + name; });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.altKey || e.metaKey || e.ctrlKey ||
         e.target.closest('input:not([type=range]),select,textarea,[contenteditable]')) return;
     if (/^Digit/.test(e.code) && e.target.closest('input')) return;
+    if (detail === 'dial' && ['ArrowLeft','ArrowRight'].includes(e.code) && !e.target.closest('input')) {
+      e.preventDefault();
+      stage.dialSign = (stage.dialSign + (e.code === 'ArrowLeft' ? 11 : 1)) % 12;
+      return;
+    }
     const mode = shortcuts[e.code];
     if (mode) {
-      if (mode !== 'phase' && !S.showGears) $('gears').click();
+      if (mode !== 'phase' && mode !== 'dial' && !S.showGears) $('gears').click();
       setDetail(detail === mode ? null : mode);
     }
     if (e.code === 'Escape' && detail) setDetail(null);

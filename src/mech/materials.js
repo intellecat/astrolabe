@@ -4,6 +4,7 @@
 //
 // The shared mask stores relief, roughness and metalness in RGB.
 import * as THREE from 'three';
+import { ATLAS, scaleLayout } from './dial.js';
 import { COAST } from './coast.js';
 
 // Local to one painted surface. Match takes across reloads and avoid
@@ -263,53 +264,102 @@ function paintedTexture(colors, { bands = false } = {}, size = 512) {
   }, size / 2);
 }
 
-/** Antique terrestrial globe: sea, graticule every 15°, equator and tropics. */
-function globeTexture(size = 2048) {
-  const random = grain(2123);
-  return canvas(size, (g, s, h) => {
-    g.fillStyle = '#496367';
-    g.fillRect(0, 0, s, h);
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = `rgba(${random() < 0.5 ? '40,52,44' : '150,150,120'},${random() * 0.07})`;
-      g.fillRect(random() * s, random() * h, 8 + random() * 30, 2 + random() * 6);
+// The globe is a single piece of worked silver. Relief, tarnish and polish
+// share one set of UVs. The patina travels with the surface at all zoom levels.
+function silverGlobe(tex) {
+  const w = 2160, h = 1080, random = grain(1674);
+  const clamp = x => Math.max(0,Math.min(1,x));
+  const pixels = c => c.getContext('2d').getImageData(0,0,w,h);
+  const blank = () => canvas(w,null,h);
+  const plate = canvas(w,g => {
+    g.fillStyle = 'black';
+    g.fillRect(0,0,w,h);
+    g.fillStyle = 'white';
+    g.fill(new Path2D(COAST),'evenodd');
+  },h);
+  // Round off small peninsulas and islands as if worn by polishing.
+  function soften(size) {
+    return canvas(w,g => {
+      g.filter = 'blur('+size+'px)';
+      for (const x of [-w,0,w]) g.drawImage(plate,x,0);
+    },h);
+  }
+  const shoulder = soften(2.5);
+  const form = pixels(shoulder).data;
+  const halo = pixels(soften(10)).data;
+  // Periodic fields at scales from the width of a polishing rag to pitting.
+  function noise(nx) {
+    const ny = nx/2, field = Float32Array.from({length:nx*(ny+1)}, () => random()-.5);
+    const smooth = t => t*t*(3-2*t);
+    return (x,y) => {
+      const u=x*nx/w, v=y*ny/h, i=Math.floor(u), j=Math.floor(v);
+      const t=smooth(u-i), s=smooth(v-j), a=nx*j+i, b=nx*j+(i+1)%nx;
+      return (1-s)*((1-t)*field[a]+t*field[b])+s*((1-t)*field[a+nx]+t*field[b+nx]);
+    };
+  }
+  const broad=noise(14), patch=noise(42), dent=noise(106), grainy=noise(284), pits=noise(774);
+  const colour=blank(), finish=blank(), albedo=pixels(colour), mr=pixels(finish);
+  const a=albedo.data, b=mr.data;
+  // A sparse, lightly chased graticule. Even the equator is polished away in places.
+  const line = (p,period) => Math.abs(p-period*Math.round(p/period));
+  for (let y=0;y<h;y++) {
+    const taper=clamp(Math.min(y,h-1-y)/86);
+    for (let x=0;x<w;x++) {
+      const p=4*(w*y+x);
+      const low=broad(x,y), mid=patch(x,y), hammer=dent(x,y);
+      const fleck=grainy(x,y), fine=pits(x,y), grit=random()-.5;
+      const rub=.42*low+.28*mid+.2*hammer+.14*fleck+.14*fine+.06*grit;
+      const land=clamp(form[p]/255+(fine+fleck)*.17);
+      const shore=4*land*(1-land), fringe=halo[p]/255-land;
+      const lx=line(x+mid*2+hammer*.9,180);
+      const ly=line(y+low*1.3+hammer*.7,180);
+      const width=(Math.abs(y-h/2)<5? 2.2 : 1.3);
+      const grid=taper*clamp(width-Math.min(lx,ly))*clamp(.32-rub*1.4);
+      const tarnish=clamp(.45-.3*land-1.5*rub+.51*shore+.65*fringe+.22*(1-taper));
+      const oxide=clamp((tarnish-.55)*2.2+fine*.31);
+      // Sulphide deepens in chased recesses. Worn high spots catch the light.
+      const scratch=random()<.008 ? .24*random() : 0;
+      const dark=clamp(.62*tarnish+.32*oxide+.24*grid+scratch);
+      const silver=(204+42*land+grit*12+16*fleck)*(1-dark);
+      a[p]=silver+11*tarnish;
+      a[p+1]=silver*.985;
+      a[p+2]=silver*.946-9*tarnish+oxide*14;
+      a[p+3]=255;
+      b[p]=85+83*land+42*mid+27*hammer+8*fleck+3*fine+grit*2-20*grid-27*shore-34*scratch;
+      b[p+1]=49+84*tarnish+18*oxide+12*grid+17*fleck+14*fine+grit*11;
+      b[p+2]=251-31*tarnish-70*oxide;
+      b[p+3]=255;
     }
-    g.save();
-    g.scale(s / 2160, h / 1080);
-    const land = new Path2D(COAST);
-    g.lineWidth=10; g.strokeStyle='rgba(207,190,143,.46)'; g.stroke(land);
-    g.fillStyle = '#cda867';
-    g.fill(land, 'evenodd');
-    g.strokeStyle = '#624221';
-    g.lineWidth = 3;
-    g.stroke(land);
-    g.save();
-    const flecks = canvas(2160,(ctx) => {
-      for (let i=0;i<14000;i++) {
-        const x=random()*2160, y=random()*1080;
-        ctx.fillStyle=i%3 ? 'rgba(79,56,25,.12)' : 'rgba(245,225,159,.32)';
-        ctx.fillRect(x,y,random()*13+2,1+random()*4);
-      }
-    },1080);
-    g.clip(land,'evenodd');g.drawImage(flecks,0,0);
-    g.restore();
-    g.restore();
-    g.strokeStyle = 'rgba(255,232,182,0.55)';
-    g.lineWidth = 1.2;
-    for (let lon = 0; lon < 360; lon += 15) { const x = (lon / 360) * s; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-    for (let lat = -75; lat <= 75; lat += 15) { const y = ((90 - lat) / 180) * h; g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
-    g.strokeStyle = 'rgba(176,58,40,0.85)'; // equator and the two tropics in red
-    g.lineWidth = 4;
-    for (const lat of [0, 23.44, -23.44]) { const y = ((90 - lat) / 180) * h; g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
-    g.lineWidth = 3; // prime meridian
-    g.beginPath(); g.moveTo(s / 2, 0); g.lineTo(s / 2, h); g.stroke();
-    g.textAlign='center'; g.textBaseline='middle';
-    for (const [title,lon,lat] of [['AMERICA',-105,49],['AVSTRALIS',-59,-13],['AFRICA',19,12],
-      ['EVROPA',22,54],['ASIA',90,50],['NOVA HOLLANDIA',134,-25],['MARE',-36,25],['PACIFICVM',-134,-7],['INDICVM',77,-23]]) {
-      g.font='small-caps '+(title.length>11 ? 17:24)+'px '+CAPS;
-      g.fillStyle = ['MARE','PACIFICVM','INDICVM'].includes(title)?'#f2d8a1':'#452411';
-      g.fillText(title,(180+lon)/360*s,(90-lat)/180*h);
+  }
+  colour.getContext('2d').putImageData(albedo,0,0);
+  finish.getContext('2d').putImageData(mr,0,0);
+  // Short, overlapping scuffs from wiping the silver. Vary their direction
+  // and leave the unhandled recesses largely untouched.
+  const g=finish.getContext('2d');
+  for (let i=0;i<500;i++) {
+    const x=random()*w,y=random()*h, angle=random()*Math.PI;
+    g.save();g.translate(x,y);g.rotate(angle);
+    for (let j=0;j<8;j++) {
+      const start=random()*26, z=random()*12;
+      g.strokeStyle=random()>.45?'rgba(225,42,250,.08)':'rgba(39,100,234,.10)';
+      g.lineWidth=.5+random();
+      g.beginPath();g.moveTo(start,z);
+      g.quadraticCurveTo(start+15,z+2,start+23+random()*30,z-3);
+      g.stroke();
     }
-  }, size / 2);
+    g.restore();
+  }
+  const relief=canvas(512,(ctx,W,H) => {
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(shoulder,0,0,W,H);
+  },256);
+  const map=tex(colour,{srgb:true}), surface=tex(finish), rise=tex(relief);
+  for (const t of [map,surface,rise]) t.wrapT=THREE.ClampToEdgeWrapping;
+  return new THREE.MeshStandardMaterial({
+    name:'旧银地球', map, metalness:1, roughness:1,
+    displacementMap:rise, displacementScale:.0038, displacementBias:-.0013,
+    bumpMap:surface, bumpScale:.006, roughnessMap:surface, metalnessMap:surface,
+  });
 }
 
 // Engraved dial: zodiac and calendar, in Latin, as on 18th-century orreries.
@@ -322,143 +372,119 @@ const CAPS = '"IM Fell English SC","IM Fell English",Georgia,"Times New Roman",s
 const FELL = '"IM Fell English",Georgia,"Times New Roman",serif';
 const SYMB = '"Noto Sans Symbols","Segoe UI Symbol","Apple Symbols","DejaVu Sans",serif';
 
-/**
- * Draws an engraved face twice: colour, and a metalness/roughness map
- * (G = roughness multiplier, B = metalness), so the cuts filled with black wax
- * read as non-metal. Canvas centre = axis, angle θ = ecliptic longitude
- * counter-clockwise; radius in world units, the ring's outer edge at the canvas edge.
- */
-function engravedFace(rOut, aged, draw, size = 4096) {
-  const random = grain(2517);
-  const make = (mode) => canvas(size, (g, S) => {
-    const k = S / 2 / rOut;
-    let ink; // Set by finish() before drawing each band.
-    g.fillStyle = mode === 'color' ? '#ca9d59' : 'rgb(0,255,255)';
-    g.fillRect(0, 0, S, S);
-    if (mode === 'color') {
-      // Bronze verdigris collects along the two bezels. Keep the numeral,
-      // month and daily divisions clear by applying this below the engraving.
-      const c = S / 2;
-      const wash = g.createRadialGradient(c, c, 0, c, c, c);
-      for (const [r, colour] of [
-        [0, '#53402d'], [.858, '#435544'], [.87, '#987348'],
-        [.89, '#c0985b'], [.925, '#8c663a'], [.949, '#79613d'],
-        [.974, '#c59e61'], [.991, '#b48c55'], [1, '#404636'],
-      ]) wash.addColorStop(r, colour);
-      g.fillStyle = wash;
-      g.fillRect(0, 0, S, S);
-      g.save();
-      g.globalAlpha = .40;
-      g.drawImage(aged.stock.colour, 0, 0, S, S);
-      g.restore();
-      for (let i = 0; i < 2700; i++) {
-        const a = random() * Math.PI * 2;
-        const r = c * (.86 + .14 * random());
-        g.strokeStyle = random() < .5 ? 'rgba(55,33,12,.25)' : 'rgba(251,235,169,.22)';
-        g.lineWidth = .5 + random() * 1.3;
-        g.beginPath();
-        g.arc(c, c, r, a, a + random() * .12);
-        g.stroke();
-      }
-    }
-    const xy = (r, a) => [S / 2 + r * k * Math.cos(a), S / 2 - r * k * Math.sin(a)];
-    const finishes = {
-      enamel: ['#15221f', 'rgb(0,197,22)'],
-      gilt: ['#e5bd78', 'rgb(0,232,160)'],
-      wax: ['#120e08', 'rgb(0,255,0)'],
-    };
-    const api = {
-      // Enamel inset and gold lettering have their own metal responses.
-      finish(name) {
-        ink = finishes[name][mode === 'color' ? 0 : 1];
-      },
-      circle(r, w) { g.strokeStyle = ink; g.lineWidth = w * k; g.beginPath(); g.arc(S / 2, S / 2, r * k, 0, Math.PI * 2); g.stroke(); },
-      radial(a, r0, r1, w) { g.strokeStyle = ink; g.lineWidth = w * k; g.beginPath(); g.moveTo(...xy(r0, a)); g.lineTo(...xy(r1, a)); g.stroke(); },
-      /** Filled annular sector (for the checkered degree band). */
-      sector(r0, r1, a0, a1) {
-        g.fillStyle = ink;
-        g.beginPath();
-        g.arc(S / 2, S / 2, r1 * k, -a0, -a1, true);
-        g.arc(S / 2, S / 2, r0 * k, -a1, -a0, false);
-        g.closePath();
-        g.fill();
-      },
-      /** Text centred at (r, a), its top toward the centre: upright to someone standing at the rim. */
-      text(str, r, a, px, family, spacing = 0) {
+// Padded strips allow the calendar to cross 0°, 90°, 180° and 270°
+// without losing a letter or day. R is relief, G roughness, B metalness.
+function zodiacCalendarFace({rIn,rOut},sunLon,aged) {
+  const {width,row,pxPerDegree:x,pxPerUnit:y}=ATLAS;
+  const {signs,degrees,months,days}=scaleLayout(sunLon);
+  const palette = {
+    rim:['#d6a461','#b857eb'], limb:['#d2af74','#9690d3'],
+    insert:['#e0c89f','#75df0b'], join:['#50331e','#356795'],
+    ink:['#24190f','#19ef0d'], red:['#832a17','#27cf13'],
+    bright:['#e9c887','#b562db'], fine:['#48321c','#54b83e'],
+  };
+  // Individual cast segments have slightly different copper tones.
+  const patina=['#ad8048','#b68d56','#ad8555','#b38952','#aa7d4b','#ac8455',
+    '#b88d55','#a6804e','#b38a58','#b38950','#a88046','#b38756'];
+  function draw(channel) {
+    return canvas(width,(g,W,H)=>{
+      const random=grain(1728);
+      const paint = name => palette[name]?.[channel] ?? (channel ? '#7b93c4' : name);
+      const span = (x0,y0,w,h,name) => {
+        g.fillStyle=paint(name);
+        g.fillRect(x0,y0,w,h);
+      };
+      for (let q=0;q<4;q++) {
         g.save();
-        g.translate(...xy(r, a));
-        g.rotate(-Math.PI / 2 - a);
-        g.font = `${px * k}px ${family}`;
-        if ('letterSpacing' in g) g.letterSpacing = `${spacing * px * k}px`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillStyle = ink;
-        g.fillText(str, 0, 0);
+        g.beginPath(); g.rect(0,row*q,W,row); g.clip();
+        g.translate(0,(q+.5)*row-(rOut-rIn)*y/2);
+        const band=(a,b,finish)=>span(0,a*y,W,(b-a)*y,finish);
+        band(-.3,1.8,'rim');
+        band(.06,.559,'insert');
+        band(1.028,1.48,'limb');
+        for(let s=-1;s<4;s++) {
+          span(W/2+(s*30-45)*x,.573*y,30*x,.46*y,patina[(q*3+s+12)%12]);
+        }
+        // Draw the metal beneath the cuts, so wear never changes a reading.
+        const surface=channel ? aged.stock.mask : aged.stock.colour;
+        g.globalAlpha=channel ? .26 : .37;
+        g.save();
+        g.beginPath(); g.rect(0,.56*y,W,1.1*y); g.clip();
+        for(let i=0;i<4;i++) g.drawImage(surface,i*1024,-q*105,1024,1024);
         g.restore();
-      },
-    };
-    draw(api);
-    if (mode === 'color') rub(g, S, aged.glaze, 429, .83);
-  });
-  return { color: make('color'), mr: make('mr') };
-}
-
-/**
- * Zodiac & calendar ring. Outside in: degree ticks, a checkered 5° band,
- * numerals, signs (glyph + Latin name), then the calendar (day ticks at the
- * Sun's longitude on each day of a common year, Latin month names).
- * @param {{rIn:number,rOut:number}} ring
- * @param {number[]} [sunLon] Sun's longitude (deg) at noon on each day 1…365 of a common year
- */
-function zodiacCalendarFace({ rIn, rOut }, sunLon, aged) {
-  return engravedFace(rOut, aged, ({ circle, radial, sector, text, finish }) => {
-    const D = Math.PI / 180;
-    const r0 = rOut - 0.06; // outer border
-    const rTick = r0 - 0.13, rChk = rTick - 0.07, rNum = rChk - 0.17, rSign = rNum - 0.55, rCal = rIn + 0.05;
-    finish('enamel');
-    sector(rSign, rNum, 0, Math.PI * 2);
-    finish('wax');
-    circle(r0, 0.018); circle(r0 - 0.03, 0.008);
-    circle(rTick, 0.012); circle(rChk, 0.012); circle(rNum, 0.012);
-    circle(rSign, 0.012); circle(rSign - 0.03, 0.008); circle(rCal, 0.016);
-    for (let d = 0; d < 360; d++) {
-      radial(d * D, r0 - 0.03, d % 5 === 0 ? rTick - 0.0 : rTick + 0.05, d % 5 === 0 ? 0.018 : 0.011);
-      if (d % 10 < 5) sector(rChk, rTick, d * D, (d + 1) * D); // checkered: 5° filled, 5° plain
-    }
-    for (let s = 0; s < 12; s++) {
-      const a0 = s * 30 * D;
-      radial(a0, r0 - 0.03, rSign - 0.03, 0.02);
-      for (const d of [10, 20, 30]) text(String(d), (rChk + rNum) / 2, (s * 30 + d - 1.2) * D, 0.135, FELL);
-      const mid = a0 + 15 * D;
-      finish('gilt');
-      radial(a0, rSign, rNum, 0.032);
-      const centre = (rNum + rSign) / 2;
-      text(GLYPHS[s] + '\ufe0e', centre, mid + 10.6 * D, 0.37, SYMB);
-      text(GLYPHS[s] + '\ufe0e', centre, mid - 10.6 * D, 0.37, SYMB);
-      // Crossed punches either side of the lettering.
-      for (const side of [-1, 1]) {
-        const a = mid + side * 8.2 * D;
-        radial(a, centre - 0.074, centre + 0.074, 0.033);
-        sector(centre - 0.016, centre + 0.016, a - 0.009, a + 0.009);
+        g.globalAlpha=channel ? .08 : .20;
+        for(let i=0;i<540;i++) {
+          const a=random()*W, b=(.046+random()*1.47)*y;
+          span(a,b,4+random()*323,.4+random()*1.1,random()<.5?'bright':'fine');
+        }
+        g.globalAlpha=1;
+        for(const r of [.058,.09,.552,.599,1.021,1.066,1.475]) {
+          band(r-.006,r+.006,'join'); band(r+.006,r+.011,'bright');
+        }
+        // Longitude increases to the right when facing the centre from the rim.
+        function at(angle,fn) {
+          const delta=((angle-q*90-45+540)%360)-180;
+          const u=W/2+delta*x;
+          if(u > -460 && u < W+460) fn(u);
+        }
+        function line(u,start,end,thickness,ink='ink') {
+          span(u-thickness*y/2,start*y,thickness*y,(end-start)*y,ink);
+        }
+        function label(text,u,r,size,font,spacing=0,ink='ink') {
+          g.font=(y*size)+'px '+font;
+          g.textAlign='center'; g.textBaseline='middle';
+          g.fillStyle=paint(ink);
+          const metrics=g.measureText(text);
+          const baseline=r*y+(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2;
+          if (!spacing) {g.fillText(text,u,baseline);return;}
+          // Each letter is struck separately. Small baseline variations are
+          // deterministic and shared by the colour and height textures.
+          const advance=size*y*spacing;
+          let pos=u-(metrics.width+(text.length-1)*advance)/2;
+          for(const c of text) {
+            const w=g.measureText(c).width;
+            g.fillText(c,pos+w/2,baseline+.68*Math.sin(pos*1.4));
+            pos+=w+advance;
+          }
+        }
+        // Major cuts every ten degrees, intermediate cuts every five and
+        // fine half-degree hairlines outside the one-degree graduation.
+        for(const {angle,major,label:value} of degrees) at(angle,u=>{
+          const depth=major ? .218 : value ? .18 : .117;
+          line(u,1.456-depth,1.456, major ? .023 : value ? .017 : .011);
+          line(u+x/2,1.40,1.456,.006,'fine');
+          if(value) label(value,u-(angle%30===0 ? 1.05*x : 0),1.151,.146,FELL);
+        });
+        band(1.451,1.462,'ink');
+        band(1.222,1.231,'fine');
+        for(const {angle,cardinal} of signs) {
+          at(angle,u=>{
+            line(u,.574,1.463,cardinal ? .035:.018,cardinal?'red':'ink');
+            for(const side of [-1,1]) line(u+side*8,.616,1.009,.006,'fine');
+            if(cardinal) {
+              g.fillStyle=paint('red');
+              g.beginPath(); g.moveTo(u,.668*y);
+              g.lineTo(u-12,.812*y); g.lineTo(u,.956*y);
+              g.lineTo(u+12,.812*y); g.closePath(); g.fill();
+            }
+          });
+          const index=angle/30;
+          at(angle+5.2,u=>label(GLYPHS[index]+'\ufe0e',u,.81,.326,SYMB));
+          at(angle+17.15,u=>label(SIGNS_LA[index],u,.807,.194,CAPS,.29));
+        }
+        for(const {day,angle} of days) at(angle,u=>{
+          const first=day===1, tenth=day%10===0;
+          line(u,first ? .095:tenth ? .395:day%5===0 ? .427 : .459,.54,
+            first ? .019:tenth ? .014:.008);
+          if(tenth) label(String(day),u,.346,.085,FELL);
+        });
+        months.forEach((angle,i)=>at(angle,u=>label(MONTHS_LA[i],u,.202,.153,CAPS,.16)));
+        g.restore();
       }
-      text(SIGNS_LA[s], centre, mid, 0.22, CAPS, 0.10);
-      finish('wax');
-    }
-    if (!sunLon) return;
-    // Calendar band: a tick per day, longer on the 1st/10th/20th, month names between.
-    const calOut = rSign - 0.03, calMid = calOut - 0.12;
-    const monthStart = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
-    for (let i = 0; i < 365; i++) {
-      const day = i - monthStart.filter((m) => m <= i).at(-1) + 1;
-      const len = day === 1 ? calOut - rCal : day % 10 === 0 ? 0.16 : day % 5 === 0 ? 0.11 : 0.07;
-      radial(sunLon[i] * D, calOut, calOut - len, day === 1 ? 0.022 : 0.011);
-      if (day % 10 === 0) text(String(day), calOut - 0.24, sunLon[i] * D, 0.075, FELL);
-    }
-    for (let m = 0; m < 12; m++) {
-      const midDay = Math.floor((monthStart[m] + monthStart[m + 1]) / 2);
-      text(MONTHS_LA[m], (calMid + rCal) / 2 - 0.08, sunLon[midDay] * D, 0.16, CAPS, 0.1);
-    }
-  });
+      if (!channel) rub(g,W,aged.glaze,429,.98,H);
+    },4*row);
+  }
+  return {color:draw(0),mr:draw(1)};
 }
 
 // Only the non-casting paper needs a broad penumbra. Probe the shadow
@@ -576,23 +602,17 @@ export function createMaterials(renderer) {
       ring: new THREE.MeshStandardMaterial({ color:'#ba8548', metalness:.86, roughness:.41, roughnessMap:tex(lin) }),
     },
   };
-  const earth = globeTexture();
-  rub(earth.getContext('2d'), earth.width, glaze, 1912, 1.45, earth.height);
-  const globeTex = tex(earth, { srgb: true });
-  globeTex.wrapT = THREE.ClampToEdgeWrapping;
-  const globe = new THREE.MeshStandardMaterial({ map: globeTex, roughness: 0.51, metalness: 0 });
+  const globe = silverGlobe(tex);
 
-  /** Engraved face material, mapped onto a flat ring of outer radius r. */
-  const faceMaterial = (face, r) => {
+  // Match the ink, cut depth and metal response on the turned surface.
+  const faceMaterial = (face) => {
     const fit = (c, srgb) => {
       const t = tex(c, { srgb });
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-      t.repeat.set(1 / (2 * r), 1 / (2 * r));
-      t.offset.set(0.5, 0.5);
       return t;
     };
     const mr = fit(face.mr, false);
-    return new THREE.MeshStandardMaterial({ map: fit(face.color, true), metalnessMap: mr, roughnessMap: mr, metalness: 0.72, roughness: 0.59 });
+    return new THREE.MeshStandardMaterial({ map: fit(face.color, true), metalnessMap: mr, roughnessMap: mr, metalness: .91, roughness: .87, bumpMap: mr, bumpScale: .005 });
   };
 
   return {
@@ -614,7 +634,7 @@ export function createMaterials(renderer) {
     brassDisc, brassLinear, brassDark, iron, steel: iron, blued: iron, wood, globe, looks,
     /** Engraved faces need radii (and, for the calendar, the Sun's longitude per day). */
     faces({ zodiac }, sunLon) {
-      return { zodiacFace: faceMaterial(zodiacCalendarFace(zodiac, sunLon, { stock, glaze }), zodiac.rOut) };
+      return { zodiacFace: faceMaterial(zodiacCalendarFace(zodiac, sunLon, { stock, glaze })) };
     },
   };
 }

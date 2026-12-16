@@ -75,17 +75,34 @@ export function createStage(container) {
   // Orthographic view along the Moon's arm: its lit fraction in projection
   // depends on longitude separation alone. Retain both user cameras intact.
   const lunar = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 2);
+  // Orbit the stationary globe independently of the instrument camera.
+  const lens = new THREE.OrthographicCamera(-1,1,1,-1,.1,4);
+  const inspect = new OrbitControls(lens,renderer.domElement);
+  inspect.enabled = false;
+  inspect.enablePan = false;
+  inspect.minZoom = .82;
+  inspect.maxZoom = 3.5;
+  inspect.rotateSpeed = .52;
+  inspect.minPolarAngle = .43;
+  inspect.maxPolarAngle = Math.PI - .63;
   const centre = new THREE.Vector3();
   const close = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 60);
   const target = new THREE.Vector3();
   let focus = null, detail = null;
-  function fitMoon() {
+  function fitDetails() {
     if (!focus) return;
     const a = container.clientWidth / container.clientHeight;
     close.near = .1;
+    if (detail === 'earth') {
+      const h = .515 / Math.min(1,a);
+      Object.assign(lens,{left:-a*h,right:a*h,top:h,bottom:-h});
+      lens.updateProjectionMatrix();
+      return;
+    }
     const portrait = detail.startsWith('body:');
     const radius = focus.geometry.parameters?.radius || .34;
-    const frame = detail === 'shadows' ? Math.max(3.7, 5.45 / a) :
+    const frame = detail === 'dial' ? Math.max(1.42,3.48/a) :
+      detail === 'shadows' ? Math.max(3.7, 5.45 / a) :
       portrait ? radius * (detail === 'body:saturn' ? 2.12 : 1.81) / Math.min(1,a/1.12) :
       Math.max(detail === 'base' ? .94 : 1.16, 1.66 / a);
     Object.assign(close, { left: -a * frame, right: a * frame, top: frame, bottom: -frame });
@@ -103,10 +120,18 @@ export function createStage(container) {
     detail = mode;
     focus = mode ? ball : null;
     stage.camera = focus ? (mode === 'phase' ? lunar : close) : (stage.view === 'top' ? ortho : persp);
+    inspect.enabled = mode === 'earth';
+    if (inspect.enabled) {
+      stage.camera = lens;
+      focus.getWorldPosition(inspect.target);
+      lens.position.set(.68, .18, -2.45).add(inspect.target);
+      lens.zoom = 1;
+      inspect.update();
+    }
     orbit.enabled = !focus && stage.view !== 'top';
     pan.enabled = !focus && stage.view === 'top';
     applyEnv(detail?.startsWith('body:') ? 'top' : focus ? '3d' : stage.view);
-    fitMoon();
+    fitDetails();
   };
 
   function fitOrtho() {
@@ -129,10 +154,11 @@ export function createStage(container) {
     persp.aspect = w / h;
     fitLens();
     fitOrtho();
-    fitMoon();
+    fitDetails();
     stage.onResize.forEach((f) => f(w, h));
   });
 
+  stage.dialSign = 0;
   const overview = new THREE.Vector3(.4,11,6);
   const portraitEye = new THREE.Vector3(.92,.59,1.4);
   const ringEye = new THREE.Vector3(-1.35,.18,-1.82);
@@ -166,7 +192,15 @@ export function createStage(container) {
     }
   }
   stage.render = () => {
-    if (detail === 'shadows') {
+    if (detail === 'earth') {
+      inspect.update();
+    } else if (detail === 'dial') {
+      const a=(stage.dialSign*30+15)*Math.PI/180;
+      const x=Math.cos(a), z=-Math.sin(a);
+      target.set(9.91*x,0,9.91*z);
+      close.position.set(13.3*x,7.4,13.3*z);
+      close.lookAt(target);
+    } else if (detail === 'shadows') {
       // Follow the open spaces between the spokes and their moving penumbrae.
       focus.getWorldPosition(centre);
       target.set(.72*centre.x+1.22,-.82,.72*centre.z-.24);

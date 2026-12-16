@@ -75,19 +75,23 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   // The Earth stands still on its post at the top. Its axis points at the
   // celestial pole: tilted by the obliquity toward ecliptic longitude 90°.
   const earthY = built[0].topY + .185 + EARTH_R;
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 64, 32), mats.globe ?? mats.brassDark);
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 256, 128), mats.globe ?? mats.brassDark);
   earth.position.y = earthY;
   earth.rotation.x = -OBLIQUITY; // the globe's pole (+Y) tips toward −Z, i.e. λ = 90°
   earth.castShadow = true;
-  // The fixed meridian and polar journals share the globe's obliquity.
-  const meridian = new THREE.Mesh(new THREE.TorusGeometry(EARTH_R + .063, .014, 12, 96, Math.PI), mats.bright);
-  meridian.rotation.z = Math.PI / 2;
-  meridian.name = '子午环';
-  const pivots = new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,.886,24), mats.brassDark);
-  earth.add(meridian, pivots);
+  // The fixed post bears the globe. Two short brass pins mark the tilted
+  // axis without a stationary bow passing in front of the engraving.
+  const pivots = new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.818,24), mats.brassDark);
+  pivots.name = '地轴';
+  earth.add(pivots);
+  // Turned caps stay inside the original 0.452-unit clearance envelope.
+  const cap = new THREE.LatheGeometry([[0,.329],[.038,.329],[.038,.342],[.033,.348],[.026,.351],
+    [.019,.356],[.016,.36],[.016,.38],[.024,.384],[.024,.39],
+    [.019,.395],[.019,.402],[.015,.409],[.008,.413],[0,.414]]
+    .map(([r,y]) => new THREE.Vector2(r,y)),40);
   for (const sign of [-1, 1]) {
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(.029,24,16), mats.bright);
-    finial.position.y = sign * .422;
+    const finial = new THREE.Mesh(cap, mats.bright);
+    if (sign < 0) finial.rotation.z = Math.PI;
     earth.add(finial);
   }
   earth.traverse(p => { p.castShadow = p.receiveShadow = true; });

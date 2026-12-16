@@ -155,3 +155,19 @@ test('Lunar drivetrain: two fixed meshes and two moving meshes drive the spindle
     assert.ok(axis(output).distanceTo(new THREE.Vector3(Math.cos(solar * DEG), 0, -Math.sin(solar * DEG))) < 1e-9);
   }
 });
+
+test('globe, polar journals and pivot caps stay fixed even across high speed time jumps', () => {
+  const stub = () => new THREE.MeshBasicMaterial();
+  const model = buildOrrery({ brassDisc: stub, bright: stub(), brassLinear: stub(),
+    brassDark: stub(), steel: stub(), blued: stub(), iron: stub() });
+  const { earth } = model;
+  assert.ok(earth.getObjectByName('地轴'));
+  assert.equal(earth.getObjectByName('子午环'), undefined);
+  model.group.updateMatrixWorld(true);
+  const fixed = [earth, ...earth.children].map(p => [p,p.matrixWorld.clone()]);
+  for (const jd of [2456259,2456260,2456264,2456294,JD_MAX-1,JD_MIN+1]) {
+    model.update(eph, jd);
+    model.group.updateMatrixWorld(true);
+    for (const [part,matrix] of fixed) assert.ok(part.matrixWorld.equals(matrix));
+  }
+});
