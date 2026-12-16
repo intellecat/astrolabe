@@ -85,7 +85,7 @@ async function main() {
     const d = new Date();
     return eph.utcToJd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).jdUt;
   };
-  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true }; // trails start hidden
+  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true, autoClutch: true }; // trails start hidden
 
   // --- observing site (remembered in this browser) ------------------------------
   const loadSite = () => {
@@ -158,11 +158,18 @@ async function main() {
   // without following, 0° Aries is on the right. Faster than ~1 h/s the roll is held.
   // Diurnal clutch: faster than 2 h/s the diurnal train is thrown out of gear and
   // everything turning once a day stands still; slowing down engages it again.
+  // The "自动离合" toggle turns this off: the train then stays in gear at any speed.
   const CLUTCH_SPEED = 1 / 12;
-  const clutchOut = () => S.playing && S.speed > CLUTCH_SPEED;
+  const tooFast = () => S.playing && S.speed > CLUTCH_SPEED;
+  const clutchOut = () => S.autoClutch && tooFast();
+  $('clutch').onclick = () => {
+    S.autoClutch = !S.autoClutch;
+    $('clutch').classList.toggle('on', S.autoClutch);
+    $('clutch').setAttribute('aria-pressed', S.autoClutch);
+  };
   let chartUp = (180 - 90) * Math.PI / 180;
   const rollChart = (asc) => {
-    const fast = clutchOut();
+    const fast = tooFast(); // the chart view never spins with the day, clutch or not
     if (S.follow && !fast) chartUp = ((asc - 90) * Math.PI) / 180;
     else if (!S.follow) chartUp = Math.PI / 2;
     stage.ortho.up.set(Math.cos(chartUp), 0, -Math.sin(chartUp));
@@ -206,6 +213,7 @@ async function main() {
     // the short way round to where it belongs (~½ s), then follow exactly.
     const out = clutchOut();
     if (S.ramc === undefined || S.siteBuilt !== orrery.armillary) { S.ramc = armc; S.siteBuilt = orrery.armillary; }
+    else if (!out && tooFast()) { S.ramc = armc; S.catching = false; } // in gear at speed: it spins anyway, no easing
     else if (!out) {
       const d = ((armc - S.ramc + 540) % 360) - 180;
       S.catching = S.catching || S.wasOut;
