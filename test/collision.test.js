@@ -21,16 +21,26 @@ test('no two parts of the whole orrery ever pass through each other', () => {
   for (let jd = JD_MIN + 1; jd < JD_MAX; jd += 5.3) times.push(jd);
   const t0 = eph.julianDate(2024, 6, 1);
   for (let jd = t0; jd < t0 + 730; jd += 1 / 8) times.push(jd);
-  // Dial bezels turn daily: alternate sites so they sweep every angle against every deck.
-  const sites = [CITIES[0], CITIES[8], CITIES[12]];
-  times.forEach((jd, i) => {
-    orrery.update(eph, jd, sites[i % 3]);
+  for (const jd of times) {
+    orrery.update(eph, jd, CITIES[0]);
     scene.updateMatrixWorld(true);
     for (const h of findCollisions(orrery.proxies, orrery.allowed)) {
       const key = `${h.a} × ${h.b}`;
       seen.set(key, Math.max(seen.get(key) ?? 0, h.depth));
     }
-  });
+  }
+  // Every preset site gets its own armillary: sweep the heavens through all hours.
+  for (const c of CITIES) {
+    for (let i = 0; i < 700; i++) {
+      const jd = 2451545 + i * 3.71 + Math.random();
+      orrery.update(eph, jd, c);
+      scene.updateMatrixWorld(true);
+      for (const h of findCollisions(orrery.proxies, orrery.allowed)) {
+        const key = `${c.name}: ${h.a} × ${h.b}`;
+        seen.set(key, Math.max(seen.get(key) ?? 0, h.depth));
+      }
+    }
+  }
   const report = [...seen].map(([k, d]) => `${k}: ${d.toFixed(3)}`).join('\n');
   assert.equal(seen.size, 0, `collisions:\n${report}`);
 });

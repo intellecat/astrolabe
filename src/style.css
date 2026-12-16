@@ -56,3 +56,4 @@ table.bodies { border-collapse: collapse; margin: 0 0 10px; width: 100%; }
 .bodies th { color: var(--muted); font-weight: normal; font-size: 11.5px; text-align: left; padding: 0 6px 2px 0; }
 .bodies td.h { color: var(--brass); font-family: Georgia, serif; width: 34px; }
 button.on.held { background: rgba(216,180,106,.45); }
+#o-clutch.held { color: var(--muted); font-style: italic; }

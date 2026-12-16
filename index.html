@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=IM+Fell+English+SC&family=Noto+Sans+Symbols&display=swap" rel="stylesheet" />
-    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles over a walnut plinth with an engraved Latin zodiac and calendar ring. A sidereal drive through spur gears and a Hooke joint turns a small armillary of horizon and meridian rings round the Earth. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
+    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles over a walnut plinth with an engraved Latin zodiac and calendar ring. On top, an armillary made for the chosen latitude: the Earth, a level horizon ring and the meridian stand still while the heavens (equator, colures and an engraved ecliptic) turn once a sidereal day, driven from the column through great spur wheels and a pair of bevel wheels, with a clutch that disengages at high speed. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
   </head>
   <body>
     <div id="view"></div>
@@ -15,7 +15,7 @@
 
     <aside id="panel">
       <h1>黄铜地心天象仪</h1>
-      <p class="sub">阶段三 · 浑仪与历法盘</p>
+      <p class="sub">阶段三 · 浑仪（天动地静）与历法盘</p>
       <p class="when"><span id="o-local">—</span><br /><span id="o-ut" class="ut">—</span></p>
       <div class="site">
         <select id="city" aria-label="地点"></select>
@@ -28,6 +28,7 @@
         <tbody id="bodies"></tbody>
       </table>
       <dl>
+        <dt title="带动浑仪的周日传动">周日传动</dt><dd id="o-clutch">—</dd>
         <dt>上升 ASC</dt><dd id="o-asc">—</dd>
         <dt>天顶 MC</dt><dd id="o-mc">—</dd>
         <dt title="从场景世界矩阵实测的最大齿轮相位误差">啮合误差</dt><dd id="o-mesh">—</dd>
@@ -47,7 +48,7 @@
         <span class="sep"></span>
         <button id="v3d" class="on">3D 侧视</button>
         <button id="vtop">顶视排盘</button>
-        <button id="follow" class="on" aria-pressed="true" title="顶视时让上升点固定在左侧；播放快于 1 小时/秒时暂停跟随">跟随上升</button>
+        <button id="follow" class="on" aria-pressed="true" title="顶视时让上升点固定在左侧；周日传动脱开时暂停跟随">跟随上升</button>
         <button id="trail" title="显示 / 隐藏运行轨迹" aria-pressed="false">轨迹</button>
         <button id="gears" class="on">齿轮</button>
       </div>

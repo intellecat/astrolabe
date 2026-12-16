@@ -6,7 +6,7 @@ import { DEG } from '../src/astro/sky.js';
 import { CITIES } from '../src/astro/sites.js';
 import { localToJd, jdToLocal, tzOffsetMin, jdToMs } from '../src/astro/time.js';
 import { buildOrrery } from '../src/orrery.js';
-import { POLE } from '../src/mech/armillary.js';
+import { measureMesh } from '../src/mech/check.js';
 
 const eph = createEphemeraSync();
 const wrap180 = (a) => a - 360 * Math.round(a / 360);
@@ -27,50 +27,54 @@ test('ASC/MC from the library agree with the textbook formulas (and our lon/lat 
   }
 });
 
-test('the armillary\'s rings cross the ecliptic plane at the true ASC and MC', () => {
+test('the turning ecliptic ring cuts the fixed horizon at the ASC and the meridian at the MC', () => {
   const o = buildOrrery(mats);
   const scene = new THREE.Scene();
   scene.add(o.group);
-  const Y = new THREE.Vector3(0, 1, 0);
   const col = (obj, i) => new THREE.Vector3().setFromMatrixColumn(obj.matrixWorld, i).normalize();
-  const lon = (v) => Math.atan2(-v.z, v.x) / DEG;
-  let worstAsc = 0, worstMc = 0;
+  let worstAsc = 0, worstMc = 0, where = '';
   for (const c of CITIES) {
     for (let jd = 2287300; jd < 2689000; jd += 977.37) { // 1550–2650, all hours of the day
       const st = o.update(eph, jd, c);
       scene.updateMatrixWorld(true);
-      const zenith = col(o.armillary.horizon, 1); // horizon ring normal
-      const merN = col(o.armillary.body, 2); // meridian ring normal
-      const east = new THREE.Vector3().crossVectors(POLE, zenith);
-      const asc = new THREE.Vector3().crossVectors(Y, zenith).normalize();
-      if (asc.dot(east) < 0) asc.negate();
-      const mc = new THREE.Vector3().crossVectors(Y, merN).normalize();
-      if (mc.dot(zenith) < 0) mc.negate();
-      worstAsc = Math.max(worstAsc, Math.abs(wrap180(lon(asc) - st.angles.asc)));
-      worstMc = Math.max(worstMc, Math.abs(wrap180(lon(mc) - st.angles.mc)));
+      const ring = o.armillary.eclipticRing;
+      const n = col(ring, 1), X = col(ring, 0), Z = col(ring, 2);
+      const lonOf = (d) => Math.atan2(-d.dot(Z), d.dot(X)) / DEG;
+      // Horizon: the level plane through the Earth; east = +X.
+      const asc = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n).normalize();
+      if (asc.x < 0) asc.negate();
+      // Meridian: the north–south vertical plane (normal X); the MC is above the horizon.
+      const mc = new THREE.Vector3().crossVectors(new THREE.Vector3(1, 0, 0), n).normalize();
+      if (mc.y < 0) mc.negate();
+      const ea = Math.abs(wrap180(lonOf(asc) - st.angles.asc)), em = Math.abs(wrap180(lonOf(mc) - st.angles.mc));
+      if (ea > worstAsc) { worstAsc = ea; where = c.name; }
+      worstMc = Math.max(worstMc, em);
     }
   }
-  // The axle's tilt is fixed at the J2000 obliquity; the true obliquity drifts ~0.07° over the range.
-  assert.ok(worstAsc < 0.2, `ASC off by ${worstAsc}°`);
+  // The ring's tilt is fixed at the J2000 obliquity; the true obliquity drifts ~0.07° over the range.
+  assert.ok(worstAsc < 0.2, `ASC off by ${worstAsc}° (${where})`);
   assert.ok(worstMc < 0.1, `MC off by ${worstMc}°`);
 });
 
-test('Hooke\'s joint: each cross arm stays square to its own shaft', () => {
+test('heavens turn westward, the Earth stands still, and the bevel wheels mesh', () => {
   const o = buildOrrery(mats);
   const scene = new THREE.Scene();
   scene.add(o.group);
   const col = (obj, i) => new THREE.Vector3().setFromMatrixColumn(obj.matrixWorld, i).normalize();
-  for (let jd = 2460000; jd < 2460002; jd += 0.0173) {
-    o.update(eph, jd, CITIES[0]);
-    scene.updateMatrixWorld(true);
-    const { cross, body } = o.armillary;
-    const inputArm = col(cross, 0), outputArm = col(cross, 2);
-    assert.ok(Math.abs(inputArm.y) < 1e-6, 'input arm ⟂ vertical shaft');
-    assert.ok(Math.abs(outputArm.dot(POLE)) < 1e-6, 'output arm ⟂ polar axle');
-    assert.ok(Math.abs(inputArm.dot(outputArm)) < 1e-6, 'arms ⟂ each other');
-    assert.ok(Math.abs(Math.abs(outputArm.dot(col(body, 0))) - 1) < 1e-6, 'output arm in the axle yoke');
-    const yoke = col(cross.parent.children.find((c) => c.isGroup && c !== cross && c !== body), 0);
-    assert.ok(Math.abs(Math.abs(inputArm.dot(yoke)) - 1) < 1e-6, 'input arm in the shaft yoke');
+  for (const c of CITIES) {
+    o.setSite(c);
+    const a = o.armillary;
+    a.update(0); scene.updateMatrixWorld(true);
+    const eq0 = col(a.heavens, 0), q0 = a.earth.getWorldQuaternion(new THREE.Quaternion());
+    a.update(5); scene.updateMatrixWorld(true);
+    assert.ok(col(a.heavens, 0).x < eq0.x - 1e-3, `${c.name}: the equinox must move west as sidereal time grows`);
+    assert.ok(a.earth.getWorldQuaternion(new THREE.Quaternion()).angleTo(q0) < 1e-6, 'the Earth never turns'); // acos near 1 is noisy at ~1e-8
+    for (let ramc = 0; ramc < 720; ramc += 7.3) {
+      a.update(ramc);
+      scene.updateMatrixWorld(true);
+      assert.ok(Math.abs(a.bevelResidual()) < 1e-4, `${c.name}: bevel residual ${a.bevelResidual()}`);
+      assert.ok(measureMesh(a.meshPairs).worst < 1e-4, `${c.name}: great wheels`);
+    }
   }
 });
 

@@ -43,12 +43,12 @@ export function allocateTubes(decks = DECKS) {
  * @param {object} mats createMaterials() output (or test stubs)
  * @param {Record<string, {ball: THREE.Material, ring?: THREE.Material}>} looks per-deck ball materials
  */
-export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
+export function buildOrrery(mats, looks = {}, { sunLon, site = { lat: 39.9042, lon: 116.4074 } } = {}) {
   const group = new THREE.Group();
   const alloc = allocateTubes();
   const tubes = alloc.perDeck;
   // Engraved faces need canvases (browser only); tests fall back to plain materials.
-  const m2 = typeof mats.faces === 'function' ? Object.assign(Object.create(mats), mats.faces({ zodiac: DIAL.zodiac, ecliptic: ARM.ecliptic }, sunLon)) : mats;
+  const m2 = typeof mats.faces === 'function' ? Object.assign(Object.create(mats), mats.faces({ zodiac: DIAL.zodiac, ecliptic: ARM.ecliptic, horizon: ARM.horizon }, sunLon)) : mats;
   const built = new Array(DECKS.length);
   let y = BASE + DECK.flangeH + DECK_CLEARANCE;
   for (let i = DECKS.length - 1; i >= 0; i--) { // bottom-up
@@ -63,9 +63,10 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
     y = d.topY + DECK_CLEARANCE + DECK.flangeH;
   }
 
-  const armillary = buildArmillary({ base: built[0].topY + 0.1, sleeve: alloc.sleeve }, m2);
+  // The armillary is made for one latitude; a new site means a new instrument.
+  const armBase = built[0].topY + 0.1;
+  let armillary = buildArmillary({ base: armBase, sleeve: alloc.sleeve, site }, m2);
   group.add(armillary.group);
-  armillary.update(0, { lat: 0, lon: 0 });
 
   const colTubes = [
     { name: '周日轴', body: 'diurnal', ...alloc.shaft, top: armillary.diurnalTop, mat: 'iron' },
@@ -85,9 +86,26 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   group.add(dial.group);
 
   const decks = Object.fromEntries(built.map((d) => [d.name, d]));
-  const proxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies, ...armillary.proxies];
-  const allowed = new Set([...built.flatMap((d) => [...d.allowed]), ...armillary.allowed]);
-  const meshPairs = [...built.flatMap((d) => d.meshPairs), ...armillary.meshPairs];
+  const fixedProxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies];
+  const fixedAllowed = built.flatMap((d) => [...d.allowed]);
+  const fixedPairs = built.flatMap((d) => d.meshPairs);
+  let proxies, allowed, meshPairs;
+  const collect = () => {
+    proxies = [...fixedProxies, ...armillary.proxies];
+    allowed = new Set([...fixedAllowed, ...armillary.allowed]);
+    meshPairs = [...fixedPairs, ...armillary.meshPairs];
+  };
+  collect();
+  /** Rebuild the armillary for another site (no-op if it already fits). */
+  function setSite(s) {
+    if (s.lat === armillary.lat && s.lon === armillary.lon) return false;
+    group.remove(armillary.group);
+    armillary.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    armillary = buildArmillary({ base: armBase, sleeve: alloc.sleeve, site: s }, m2);
+    group.add(armillary.group);
+    collect();
+    return true;
+  }
 
   /** Solve one body at jd (only the ephemeris calls it needs). */
   function solve(name, sky, jd) {
@@ -98,22 +116,26 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [name]);
 
   return {
-    group, decks, column, dial, armillary, proxies, allowed, meshPairs,
-    earth: armillary.earth,
+    group, decks, column, dial, setSite,
+    get armillary() { return armillary; },
+    get proxies() { return proxies; },
+    get allowed() { return allowed; },
+    get meshPairs() { return meshPairs; },
     order: DECKS.map((d) => d.name),
     /**
      * Drive every deck to jd and, given an observing site, the diurnal train.
      * @param {{lat:number, lon:number}} [site] degrees, north and east positive
      * @returns per-body solved state, plus `angles` {asc, mc, armc} when a site is given
      */
-    update(eph, jd, site) {
+    update(eph, jd, site, { driveArmillary = true } = {}) {
       const sky = skyAt(eph, jd);
       const state = {};
       for (const d of built) { state[d.name] = solve(d.name, sky, jd); d.update(state[d.name]); }
       if (site) {
+        setSite(site);
         const { armc } = eph.houseAngles(jd, site.lon, site.lat);
         state.angles = { ...eph.ascMc(jd, site.lon, site.lat), armc };
-        armillary.update(armc, site);
+        if (driveArmillary) armillary.update(armc);
       }
       return state;
     },
