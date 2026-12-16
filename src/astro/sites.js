@@ -1,15 +1,4 @@
-// Whole-sign houses: the sign holding the Ascendant is the 1st house, the
-// next sign the 2nd, and so on. House cusps are the sign boundaries.
-
-const norm = (a) => ((a % 360) + 360) % 360;
-
-/** Sign index 0 (Aries) … 11 (Pisces) of an ecliptic longitude. */
-export const signOf = (lon) => Math.floor(norm(lon) / 30);
-
-/** House 1 … 12 of a longitude, given the Ascendant. */
-export const wholeSignHouse = (lon, asc) => ((signOf(lon) - signOf(asc) + 12) % 12) + 1;
-
-export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+// Observing sites for the diurnal train (horizon and meridian).
 
 /** Observing sites: preset cities (lat N+, lon E+, IANA zone). */
 export const CITIES = [

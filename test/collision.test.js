@@ -5,7 +5,7 @@ import { createEphemeraSync } from '@astrologer/ephemera';
 import { JD_MIN, JD_MAX } from '../src/astro/sky.js';
 import { buildOrrery } from '../src/orrery.js';
 import { findCollisions } from '../src/mech/collision.js';
-import { CITIES } from '../src/astro/houses.js';
+import { CITIES } from '../src/astro/sites.js';
 
 const eph = createEphemeraSync();
 const stub = () => new THREE.MeshBasicMaterial();

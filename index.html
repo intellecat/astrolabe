@@ -4,7 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>黄铜地心天象仪</title>
-    <meta name="claude:search" content="A 3D brass geocentric orrery built with Three.js: seven tiers of involute gear trains on coaxial tubes drive the Sun, Moon and five planets on deferents and epicycles over a walnut plinth, and their trails trace retrograde loops. A fixed zodiac ring, a whole-sign house ring and Ascendant/Midheaven bezels on the plinth turn with the chosen place and time zone. Users play, pause, reverse and scrub time from 1550 to 2650, switch between a 3D side view and a top-down chart view with the Ascendant on the left, and toggle trails and gears. Also called a mechanical planetarium or astrolabe-style orrery." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=IM+Fell+English+SC&family=Noto+Sans+Symbols&display=swap" rel="stylesheet" />
+    <meta name="claude:search" content="An antique-style brass geocentric orrery in Three.js: seven tiers of involute gear trains on coaxial tubes carry the Sun, Moon and five planets on deferents and epicycles over a walnut plinth with an engraved Latin zodiac and calendar ring. A sidereal drive through spur gears and a Hooke joint turns a small armillary of horizon and meridian rings round the Earth. Users play, reverse and scrub time from 1550 to 2650, pick a city and time zone, and switch between a 3D view and a top-down chart view." />
   </head>
   <body>
     <div id="view"></div>
@@ -12,7 +15,7 @@
 
     <aside id="panel">
       <h1>黄铜地心天象仪</h1>
-      <p class="sub">阶段三 · 黄道十二宫 · 整宫制</p>
+      <p class="sub">阶段三 · 浑仪与历法盘</p>
       <p class="when"><span id="o-local">—</span><br /><span id="o-ut" class="ut">—</span></p>
       <div class="site">
         <select id="city" aria-label="地点"></select>
@@ -21,7 +24,7 @@
         <label>经度 <input id="lon" type="number" step="0.0001" min="-180" max="180" /></label>
       </div>
       <table class="bodies">
-        <thead><tr><th></th><th></th><th>黄经</th><th title="整宫制">宫</th><th></th></tr></thead>
+        <thead><tr><th></th><th></th><th>黄经</th><th></th></tr></thead>
         <tbody id="bodies"></tbody>
       </table>
       <dl>

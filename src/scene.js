@@ -8,7 +8,7 @@ export function createStage(container) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor(0x000000, 0);
@@ -19,11 +19,11 @@ export function createStage(container) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   // Seen straight down, flat brass mirrors the room's ceiling lamp and turns
   // white; in the top view the environment is tilted so it mirrors a wall.
-  const ENV = { '3d': [0.9, 0], top: [0.7, 1.2] };
+  const ENV = { '3d': [0.5, 0], top: [0.42, 1.2] }; // a dim study, not a showroom
   const applyEnv = (v) => { scene.environmentIntensity = ENV[v][0]; scene.environmentRotation.set(ENV[v][1], 0, 0); };
   applyEnv('3d');
 
-  const key = new THREE.DirectionalLight('#fff1d6', 2.4);
+  const key = new THREE.DirectionalLight('#ffe2b8', 2.7); // warm lamplight
   key.position.set(10, 20, 8);
   key.castShadow = true;
   key.shadow.mapSize.set(4096, 4096);
@@ -32,11 +32,11 @@ export function createStage(container) {
   key.shadow.radius = 3;
   key.shadow.normalBias = 0.02;
   scene.add(key);
-  scene.add(new THREE.HemisphereLight('#c8d4ff', '#3a2410', 0.35));
+  scene.add(new THREE.HemisphereLight('#d9cbb0', '#2a1a0c', 0.3));
 
   const aspect = container.clientWidth / container.clientHeight;
   const persp = new THREE.PerspectiveCamera(34, aspect, 0.1, 200);
-  persp.position.set(18.5, 12, 21);
+  persp.position.set(16.5, 11.5, 19);
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   ortho.position.set(0, 40, 0);
   ortho.up.set(0, 0, -1); // λ = 0° to the right, increasing counter-clockwise
@@ -53,7 +53,7 @@ export function createStage(container) {
   pan.screenSpacePanning = true;
   pan.enabled = false;
 
-  const stage = { renderer, scene, key, persp, ortho, orbit, pan, camera: persp, view: '3d', viewRadius: 12.9, onResize: [] };
+  const stage = { renderer, scene, key, persp, ortho, orbit, pan, camera: persp, view: '3d', viewRadius: 11.5, onResize: [] };
 
   function fitOrtho() {
     const a = container.clientWidth / container.clientHeight;

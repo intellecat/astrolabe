@@ -1,10 +1,10 @@
 import { fromWasm } from '@astrologer/ephemera';
 import wasmUrl from '@astrologer/ephemera/wasm/ephemeris-1as.wasm?url';
-import { clampJd, JD_MIN, JD_MAX, formatLon } from './astro/sky.js';
-import { CITIES, ROMAN, wholeSignHouse } from './astro/houses.js';
+import { clampJd, JD_MIN, JD_MAX, formatLon, skyAt } from './astro/sky.js';
+import { CITIES } from './astro/sites.js';
 import { localToJd, jdToLocal, fmtOffset, validZone } from './astro/time.js';
 import { DIAL } from './mech/dial.js';
-import { createMaterials } from './mech/materials.js';
+import { createMaterials, ENGRAVE_FONTS } from './mech/materials.js';
 import { measureMesh } from './mech/check.js';
 import { findCollisions } from './mech/collision.js';
 import { createStage, buildPlinth } from './scene.js';
@@ -29,15 +29,26 @@ const STATION = 0.02; // °/day: below this a planet is shown as stationary (留
 async function main() {
   const eph = await fromWasm(await (await fetch(wasmUrl)).arrayBuffer());
   const stage = createStage($('view'));
+  // Engraving fonts must be loaded before the dial is drawn onto its canvases.
+  const fontsReady = Promise.all(ENGRAVE_FONTS.map((f) => document.fonts.load(`64px ${f}`, f.includes('Symbols') ? '♈♉♊' : 'AQVARIVS 10')));
+  await Promise.race([fontsReady.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
   const mats = createMaterials(stage.renderer);
+  // Calendar ring: the Sun's longitude at noon on each day of a common year.
+  const jan1 = eph.utcToJd(2025, 1, 1, 12, 0, 0).jdUt;
+  const sunLon = Array.from({ length: 365 }, (_, i) => skyAt(eph, jan1 + i, ['sun']).sun.lon);
   const { scene } = stage;
 
   scene.add(buildPlinth(mats, DIAL.plinthR));
-  const orrery = buildOrrery(mats, mats.looks);
+  const orrery = buildOrrery(mats, mats.looks, { sunLon });
   scene.add(orrery.group);
 
   // The bodies (and Saturn's ring) stay when the mechanism is hidden ("齿轮" toggle).
-  const keep = new Set([orrery.column.earth]);
+  // With the mechanism hidden, the bodies, the armillary and the dials stay.
+  const keep = new Set();
+  const keepAll = (root) => root.traverse((o) => { if (o.isMesh) keep.add(o); });
+  keepAll(orrery.armillary.body);
+  keepAll(orrery.dial.group);
+  keep.add(orrery.armillary.eclipticRing);
   for (const d of Object.values(orrery.decks)) {
     keep.add(d.ball);
     d.ball.parent.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') keep.add(o); });
@@ -56,10 +67,10 @@ async function main() {
   stage.onResize.push(syncRes);
 
   // --- read-out table ---------------------------------------------------------
-  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="h"></td><td class="st"></td></tr>`).join('');
+  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td class="g">${BODY[n].glyph}︎</td><td>${BODY[n].name}</td><td class="lon"></td><td class="st"></td></tr>`).join('');
   const rows = Object.fromEntries(orrery.order.map((n) => {
     const r = $(`row-${n}`);
-    return [n, { lon: r.querySelector('.lon'), h: r.querySelector('.h'), st: r.querySelector('.st') }];
+    return [n, { lon: r.querySelector('.lon'), st: r.querySelector('.st') }];
   }));
 
   // --- time -------------------------------------------------------------------
@@ -178,8 +189,7 @@ async function main() {
     }
     S.jd = clampJd(S.jd);
 
-    const state = orrery.update(eph, S.jd, S.site, { snapHouses: false });
-    orrery.dial.tick(dt);
+    const state = orrery.update(eph, S.jd, S.site);
     const { asc, mc } = state.angles;
     rollChart(asc);
     if (S.showTrail) for (const n of orrery.order) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
@@ -204,7 +214,6 @@ async function main() {
     for (const n of orrery.order) {
       const st = state[n];
       text(rows[n].lon, formatLon(st.lambda));
-      text(rows[n].h, ROMAN[wholeSignHouse(st.lambda, asc) - 1]);
       const label = n === 'sun' || n === 'moon' ? '' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '';
       text(rows[n].st, label);
       rows[n].st.className = `st ${label === '逆' ? 'retro' : label === '留' ? 'station' : ''}`;

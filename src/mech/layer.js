@@ -259,7 +259,7 @@ export function buildEpicycleDeck(o, mats) {
 
 /**
  * Single arm on its own tube (Sun, Moon): the arm points at the true longitude.
- * @param {object} o name, label, R, y0, tube {rIn,rOut}, ballR, ballMat, [light]
+ * @param {object} o name, label, R, y0, tube {rIn,rOut}, ballR, ballMat
  */
 export function buildArmDeck(o, mats) {
   const { name, label, R, y0, tube, ballR } = o;
@@ -286,11 +286,6 @@ export function buildArmDeck(o, mats) {
   const pb = planetBall({ ...o, postMat: mats.brassDark }, R, armT, ballY);
   carrier.add(pb.g);
   for (const o3 of [arm, flange, cw]) o3.castShadow = o3.receiveShadow = true;
-  if (o.light) { // the Sun warms the brass around it
-    const l = new THREE.PointLight('#ffc773', 1.6, 7, 1.6);
-    l.position.copy(pb.ball.position);
-    carrier.add(l);
-  }
 
   const holeEnd = tube.rIn + armW / 2;
   const proxies = [
