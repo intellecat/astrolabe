@@ -21,6 +21,7 @@ const info = await page.evaluate(() => ({
   mars: document.getElementById('o-mars').textContent,
   state: document.getElementById('o-mstate').textContent,
   mesh: document.getElementById('o-mesh').textContent,
+  clash: document.getElementById('o-clash').textContent,
 }));
 await page.screenshot({ path: out });
 console.log(JSON.stringify(info), '\n' + logs.join('\n'));

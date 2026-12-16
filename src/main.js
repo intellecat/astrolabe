@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { fromWasm } from '@astrologer/ephemera';
 import wasmUrl from '@astrologer/ephemera/wasm/ephemeris-1as.wasm?url';
 import { skyAt, clampJd, JD_MIN, JD_MAX, DEG, formatLon } from './astro/sky.js';
@@ -6,7 +5,10 @@ import { solvePlanet, PLANETS } from './astro/rig.js';
 import { createMaterials } from './mech/materials.js';
 import { buildEpicycleDeck } from './mech/layer.js';
 import { measureMesh } from './mech/check.js';
-import { createStage, buildPlinth, tube } from './scene.js';
+import { createStage, buildPlinth } from './scene.js';
+import { buildColumn } from './mech/column.js';
+import { findCollisions } from './mech/collision.js';
+import { MARS_DECK, columnLayout } from './layout.js';
 import { Trail } from './trail.js';
 import './style.css';
 
@@ -20,22 +22,12 @@ async function main() {
 
   scene.add(buildPlinth(mats));
 
-  // --- Mars deck (phase 1) ---------------------------------------------
-  const mars = buildEpicycleDeck(
-    { k: PLANETS.mars.k, Z: 26, Zi: 22, m: 0.1, y0: 0.6, ballR: 0.28, ballMat: mats.mars, centralTubeR: 0.2 },
-    mats,
-  );
+  // --- Mars deck (phase 1) + central column -------------------------------
+  const mars = buildEpicycleDeck({ ...MARS_DECK, k: PLANETS.mars.k, ballMat: mats.mars }, mats);
   scene.add(mars.group);
-  // Coaxial column: carrier tube (outer, ends under the arm), central tube (inner,
-  // ends at the central gear), fixed Earth post (innermost).
-  scene.add(tube(0.34, 0.05, 0.6, mats.brassLinear));
-  scene.add(tube(0.2, 0.05, 0.6 + 0.12 + 0.04 + 0.14, mats.brassLinear));
-  const earthR = 0.34;
-  scene.add(tube(0.09, 0.05, mars.ballY - earthR * 0.9, mats.steel));
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(earthR, 64, 32), mats.earth);
-  earth.position.y = mars.ballY;
-  earth.castShadow = true;
-  scene.add(earth);
+  const column = buildColumn(columnLayout(mars), mats);
+  scene.add(column.group);
+  const proxies = [...mars.proxies, ...column.proxies];
 
   // --- truth → mechanism ------------------------------------------------
   const sampleMars = (jd) => {
@@ -119,6 +111,10 @@ async function main() {
     const m = measureMesh(mars.meshPairs);
     meshWorst = Math.max(meshWorst * 0.999, m.worst);
     if (m.worst > 0.01) console.error(`meshing slip ${m.worst.toFixed(4)} tooth at ${m.worstName}`, S.jd);
+    const hits = findCollisions(proxies, mars.allowed);
+    if (hits.length) console.error('parts intersect:', hits.map((h) => `${h.a} × ${h.b}`).join(', '), S.jd);
+    text('o-clash', hits.length ? `${hits.length} 处` : '无');
+    $('o-clash').className = hits.length ? 'bad' : '';
 
     stage.render();
 

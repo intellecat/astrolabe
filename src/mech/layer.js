@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { DEG } from '../astro/sky.js';
 import { gearGeometry, gearDims } from './gearGeometry.js';
 import { idlerTrain, wrap2pi } from './train.js';
+import { ring, seg } from './collision.js';
 
 export const DECK = {
   armT: 0.12, // deferent arm thickness
@@ -42,6 +43,25 @@ function barGeometry(x0, x1, w, t, holeR = 0) {
   g.rotateX(-Math.PI / 2);
   return g;
 }
+
+/** Flat ring (washer/flange/hub with a bore), bottom at y=0. */
+const annulus = (rIn, rOut, h, mat) => {
+  const sh = new THREE.Shape();
+  sh.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+  sh.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 40 });
+  g.rotateX(-Math.PI / 2);
+  return new THREE.Mesh(g, mat);
+};
+
+/** Turned brass counterweight: a short drum with a chamfered, domed top. */
+const counterweight = (r, h, mat) => {
+  const pts = [[0, 0], [r - 0.02, 0], [r, 0.02], [r, h * 0.72], [r * 0.86, h * 0.92], [r * 0.3, h], [0, h]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  return new THREE.Mesh(new THREE.LatheGeometry(pts, 48), mat);
+};
 
 const cyl = (r, h, mat, seg = 40) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
@@ -90,30 +110,34 @@ export function buildEpicycleDeck(o, mats) {
   // Carrier (deferent arm).
   const carrier = new THREE.Group();
   deck.add(carrier);
-  const cwX = -0.32 * R;
+  // Counterweight sits on the arm's short end, clear of the central gear's teeth.
+  const cwR = 0.4, cwH = 0.3;
+  const cwX = -(gd.ra + cwR + 0.12);
   const arm = new THREE.Mesh(barGeometry(cwX, R, 0.55, armT, tubeR + 0.02), mats.brassLinear);
   carrier.add(arm);
-  const hub = new THREE.Mesh(new THREE.TorusGeometry(tubeR + 0.13, 0.07, 12, 40), mats.brassDark);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.y = armT;
-  carrier.add(hub);
-  const cw = cyl(0.42, 0.34, mats.brassDark);
+  // Flange where the carrier tube is pinned to the arm (under the arm, below every gear).
+  const flange = annulus(0.34, 0.46, 0.08, mats.brassDark);
+  flange.position.y = -0.08;
+  carrier.add(flange);
+  const cw = counterweight(cwR, cwH, mats.brassDark);
   cw.position.set(cwX, armT, 0);
   carrier.add(cw);
 
-  const stud = (x, top) => {
+  const stud = (x, top, withCap) => {
     const p = cyl(0.07, top - armT, mats.steel, 16);
     p.position.set(x, armT, 0);
+    carrier.add(p);
+    if (!withCap) return;
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.blued);
     cap.scale.y = 0.3;
     cap.position.set(x, top, 0);
-    carrier.add(p, cap);
+    carrier.add(cap);
   };
 
   const idler = new THREE.Mesh(gearGeometry({ Z: Zi, m, thickness: gearT, bore: 0.07, spokes: 4 }), mats.brassDisc(gi.ra));
   idler.position.set(dIdler, yG, 0);
   carrier.add(idler);
-  stud(dIdler, yG + gearT + 0.005);
+  stud(dIdler, yG + gearT + 0.005, true);
 
   // Planet group: its +X axis is the epicycle arm direction β.
   const planetGroup = new THREE.Group();
@@ -122,7 +146,8 @@ export function buildEpicycleDeck(o, mats) {
   const planetGear = new THREE.Mesh(gearGeometry({ Z, m, thickness: gearT, bore: 0.07, spokes: 5 }), mats.brassDisc(gd.ra));
   planetGear.position.y = yG;
   planetGroup.add(planetGear);
-  const pHub = cyl(0.26, gap + 0.002, mats.brassDark);
+  // Hub joining planet gear and epicycle arm; it turns on the carrier's stud, so it has a bore.
+  const pHub = annulus(0.075, 0.26, gap + 0.002, mats.brassDark);
   pHub.position.y = yG + gearT;
   planetGroup.add(pHub);
   const epiLen = k * R;
@@ -134,9 +159,30 @@ export function buildEpicycleDeck(o, mats) {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(ballR, 48, 32), ballMat);
   ball.position.set(epiLen, ballY, 0);
   planetGroup.add(post, ball);
-  stud(R, yG + gearT + gap * 0.5);
+  stud(R, yE - 0.006, false); // ends inside the hub bore, under the epicycle arm
 
-  for (const o3 of [central, arm, cw, idler, planetGear, epi, ball, post]) { o3.castShadow = true; o3.receiveShadow = true; }
+  for (const o3 of [central, arm, cw, flange, idler, planetGear, epi, ball, post]) { o3.castShadow = true; o3.receiveShadow = true; }
+
+  // --- collision proxies (body = one rigid part group) --------------------
+  const ci = gd.ra, ii = gi.ra;
+  const holeEnd = tubeR + 0.02 + 0.275; // arm stadium stops short of its bore
+  const proxies = [
+    ring(central, 'central', '中心轮', [0, 0], tubeR, ci, 0, gearT),
+    ring(central, 'central', '中心轮轴环', [0, 0], 0.1, tubeR + 0.1, gearT, gearT + 0.07),
+    seg(carrier, 'carrier', '均轮摇臂(配重侧)', [cwX, 0], [-holeEnd, 0], 0.275, 0, armT),
+    seg(carrier, 'carrier', '均轮摇臂', [holeEnd, 0], [R, 0], 0.275, 0, armT),
+    ring(carrier, 'carrier', '摇臂法兰', [0, 0], 0.34, 0.46, -0.08, 0),
+    ring(carrier, 'carrier', '平衡配重', [cwX, 0], 0, cwR, armT, armT + cwH),
+    ring(carrier, 'carrier', '惰轮轴', [dIdler, 0], 0, 0.07, armT, yG + gearT + 0.005),
+    ring(carrier, 'carrier', '惰轮轴帽', [dIdler, 0], 0, 0.1, yG + gearT + 0.005, yG + gearT + 0.035),
+    ring(carrier, 'carrier', '本轮轴', [R, 0], 0, 0.07, armT, yE - 0.006),
+    ring(idler, 'idler', '惰轮', [0, 0], 0.07, ii, 0, gearT),
+    ring(planetGear, 'planet', '本轮齿轮', [0, 0], 0.07, ci, 0, gearT),
+    ring(planetGroup, 'planet', '本轮轮毂', [0, 0], 0.075, 0.26, yG + gearT, yG + gearT + gap + 0.002),
+    seg(planetGroup, 'planet', '本轮连杆', [0, 0], [epiLen, 0], 0.13, yE, yE + epiT),
+    ring(planetGroup, 'planet', '行星立柱', [epiLen, 0], 0, 0.05, yE + epiT, ballY),
+    ring(planetGroup, 'planet', '行星', [epiLen, 0], 0, ballR, ballY - ballR, ballY + ballR),
+  ];
 
   function update({ alpha, beta }) {
     const a = alpha * DEG, b = beta * DEG;
@@ -153,6 +199,9 @@ export function buildEpicycleDeck(o, mats) {
     update,
     R,
     ballY: y0 + ballY,
+    /** Tube tops for the column: carrier tube ends under the arm, central tube at the gear top. */
+    carrierTop: y0,
+    centralTop: y0 + yG + gearT,
     topY: y0 + ballY + ballR,
     ball,
     /** Meshing pairs for the runtime check (measured from world matrices). */
@@ -161,5 +210,8 @@ export function buildEpicycleDeck(o, mats) {
       { a: idler, Za: Zi, b: planetGear, Zb: Z, name: '惰轮–本轮齿轮' },
     ],
     gearMeshes: [central, idler, planetGear],
+    proxies,
+    /** Meshing pairs: their tooth tips overlap by design. */
+    allowed: new Set(['central|idler', 'idler|planet']),
   };
 }

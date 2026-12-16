@@ -43,3 +43,4 @@ input[type=range] { accent-color: var(--brass); }
 #speed { width: 150px; }
 #time { width: 100%; margin: 8px 0 0; }
 input[type=datetime-local] { font: inherit; color: var(--ink); background: rgba(0,0,0,.3); border: 1px solid rgba(216,180,106,.35); border-radius: 6px; padding: 3px 6px; color-scheme: dark; }
+dd.bad { color: var(--retro); font-weight: 600; }
