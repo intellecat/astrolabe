@@ -13,6 +13,11 @@ export function meshResidual(Za, ta, Zb, tb, phi) {
   return (v - 2 * Math.PI * Math.round(v / (2 * Math.PI))) / (2 * Math.PI);
 }
 
+/** Driven external gear, centre line pointing from the driver to the follower. */
+export function drivenAngle(driver, Za, Zb, phi = 0) {
+  return phi + Math.PI + (Math.PI - Za * (driver - phi)) / Zb;
+}
+
 /**
  * Epicyclic train: central gear (Z, driven, angle s) → idler (Zi) → planet
  * gear (Z), idler and planet carried by an arm at angle α.
@@ -21,11 +26,8 @@ export function meshResidual(Za, ta, Zb, tb, phi) {
  * Inputs must be unwrapped (the idler phase depends on whole turns).
  */
 export function idlerTrain(alpha, s, Z, Zi) {
-  return {
-    central: s,
-    idler: alpha + Math.PI + (Math.PI - Z * (s - alpha)) / Zi,
-    planet: s + Math.PI * (1 - Zi / Z),
-  };
+  const idler = drivenAngle(s, Z, Zi, alpha);
+  return { central: s, idler, planet: drivenAngle(idler, Zi, Z, alpha) };
 }
 
 /** Wrap to [0, 2π) in double precision before handing to Three (float32 matrices). */

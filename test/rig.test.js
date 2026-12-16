@@ -90,3 +90,68 @@ test('Mars 2024–25 retrograde stations match the ephemeris (and real sky)', ()
   assert.ok(flips[0] - st1.jd >= -0.01 && flips[0] - st1.jd < 1 / 24 + 0.01);
   assert.ok(flips[1] - st2.jd >= -0.01 && flips[1] - st2.jd < 1 / 24 + 0.01);
 });
+
+test('Moon: ivory hemisphere follows the solar longitude through skips and reversal', () => {
+  const stub = () => new THREE.MeshBasicMaterial();
+  const mats = new Proxy({ brassDisc: stub }, { get: (t, k) => t[k] ?? stub() });
+  const instrument = buildOrrery(mats);
+  const moon = instrument.decks.moon.ball;
+  const axis = new THREE.Vector3(), towardEarth = new THREE.Vector3();
+  const start = eph.julianDate(2026, 12, 1);
+  const times = Array.from({ length: 130 }, (_, i) => start + i / 4);
+  let min = 1, max = 0;
+  for (const jd of [...times, ...times.slice().reverse(), JD_MAX, JD_MIN, start]) {
+    const { sun, moon: lunar } = instrument.update(eph, jd);
+    instrument.group.updateMatrixWorld(true);
+    axis.set(1, 0, 0).transformDirection(moon.matrixWorld);
+    assert.ok(Math.abs(wrap180(Math.atan2(-axis.z, axis.x) / DEG - sun.lambda)) < 1e-6);
+    moon.getWorldPosition(towardEarth);
+    towardEarth.y = 0;
+    towardEarth.normalize().negate();
+    const fraction = (1 + axis.dot(towardEarth)) / 2;
+    const expected = (1 - Math.cos((lunar.lambda - sun.lambda) * DEG)) / 2;
+    assert.ok(Math.abs(fraction - expected) < 1e-9);
+    min = Math.min(min, fraction);
+    max = Math.max(max, fraction);
+  }
+  assert.ok(min < .001 && max > .999);
+});
+
+test('Lunar drivetrain: two fixed meshes and two moving meshes drive the spindle', () => {
+  const stub = () => new THREE.MeshBasicMaterial();
+  const mats = new Proxy({ brassDisc: stub }, { get: (t, k) => t[k] ?? stub() });
+  const instrument = buildOrrery(mats);
+  const { relay, decks: { moon, sun } } = instrument;
+  const [centre, idler, output] = moon.gearMeshes;
+  assert.equal(moon.meshPairs.length, 2);
+  assert.equal(relay.meshPairs.length, 2);
+  assert.equal(relay.upper.parent, relay.lower.parent);
+  assert.equal(relay.output.parent, centre.parent);
+  assert.ok(output.getObjectById(moon.ball.id));
+  assert.ok(moon.ball.quaternion.equals(new THREE.Quaternion()));
+  const at = obj => obj.getWorldPosition(new THREE.Vector3());
+  const axis = obj => new THREE.Vector3(1, 0, 0).transformDirection(obj.matrixWorld);
+  for (const jd of [JD_MIN, 2461383.5, 2461391.7, 2461398.6, 2461405.3, JD_MAX, 2461383.5]) {
+    instrument.update(eph, jd);
+    instrument.group.updateMatrixWorld(true);
+    const pairs = [...relay.meshPairs, ...moon.meshPairs];
+    assert.ok(measureMesh(pairs).worst < 1e-6);
+    for (const {a, b, Za, Zb} of pairs) {
+      const m = a === centre || a === idler ? .04 : .05;
+      assert.ok(Math.abs(at(a).distanceTo(at(b)) - m * (Za + Zb) / 2) < 1e-8);
+    }
+    const solarArm = at(sun.ball).setY(0).normalize();
+    for (const gear of [relay.input, relay.output, centre, output, moon.ball]) {
+      assert.ok(axis(gear).distanceTo(solarArm) < 1e-8);
+    }
+    assert.equal(moon.ball.rotation.y, 0);
+    assert.ok(at(moon.ball).setY(0).distanceTo(at(output).setY(0)) < 1e-8);
+  }
+  // Independent shaft inputs must suffice without ephemeris or ball rotation.
+  for (const [arm, solar] of [[0, 0], [270, 40], [-721, 876]]) {
+    moon.update({alpha: arm}, relay.update(solar * DEG));
+    instrument.group.updateMatrixWorld(true);
+    assert.ok(measureMesh([...relay.meshPairs, ...moon.meshPairs]).worst < 1e-8);
+    assert.ok(axis(output).distanceTo(new THREE.Vector3(Math.cos(solar * DEG), 0, -Math.sin(solar * DEG))) < 1e-9);
+  }
+});

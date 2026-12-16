@@ -57,10 +57,10 @@ export function gearShape({ Z, m, pressureDeg = 20, backlash = 0.05, bore = 0, s
   }
   if (spokes > 0) {
     // Lightening windows between hub and rim, like a cut clock wheel.
-    const rimIn = rf - Math.max(1.6 * m, 0.12 * rp);
-    const hubOut = Math.max(bore * 1.9, 0.26 * rp);
+    const rimIn = rf - Math.max(1.45 * m, 0.102 * rp);
+    const hubOut = Math.max(bore + Math.max(.075, .105 * rp), 0.22 * rp);
     if (rimIn - hubOut > 0.08 * rp) {
-      const web = Math.max(0.9 * m, 0.07 * rp); // spoke width (linear)
+      const web = Math.max(0.82 * m, 0.060 * rp); // spoke width (linear)
       for (let s = 0; s < spokes; s++) {
         const a0 = ((s + 0.5) * 2 * Math.PI) / spokes; // windows centred between spokes
         const spanOut = Math.PI / spokes - web / (2 * rimIn);
@@ -95,4 +95,3 @@ export function gearGeometry(o) {
   g.computeVertexNormals();
   return g;
 }
-

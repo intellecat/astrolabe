@@ -27,6 +27,18 @@ const BODY = {
 const STATION = 0.02; // °/day: below this a planet is shown as stationary (留)
 
 async function main() {
+  // Clean frame for filming, leaving orbit and playback active.
+  const setClean = (clean) => {
+    if (clean && document.activeElement.closest('#bar,#panel')) document.activeElement.blur();
+    $('panel').style.display = $('bar').style.display = clean ? 'none' : '';
+  };
+  setClean(new URLSearchParams(location.search).has('clean'));
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyH' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !e.target.closest('input:not([type=range]),select,textarea,[contenteditable]')) {
+      setClean($('panel').style.display !== 'none');
+    }
+  });
   const eph = await fromWasm(await (await fetch(wasmUrl)).arrayBuffer());
   const stage = createStage($('view'));
   // Engraving fonts must be loaded before the dial is drawn onto its canvases.
@@ -38,7 +50,8 @@ async function main() {
   const sunLon = Array.from({ length: 365 }, (_, i) => skyAt(eph, jan1 + i, ['sun']).sun.lon);
   const { scene } = stage;
 
-  scene.add(buildPlinth(mats, DIAL.plinthR));
+  const plinth = buildPlinth(mats, DIAL.plinthR);
+  scene.add(plinth);
   const orrery = buildOrrery(mats, mats.looks, { sunLon });
   scene.add(orrery.group);
 
@@ -50,7 +63,7 @@ async function main() {
   keep.add(orrery.earth);
   for (const d of Object.values(orrery.decks)) {
     keep.add(d.ball);
-    d.ball.parent.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') keep.add(o); });
+    d.ball.parent.traverse((o) => { if (o.isMesh && o.userData.satellite) keep.add(o); });
   }
 
   // --- trails ---------------------------------------------------------------
@@ -139,8 +152,42 @@ async function main() {
     // Local wall-clock time at the chosen site.
     if (m) { const r = localToJd(eph, { year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5] }, S.site.tz); if (r) S.jd = clampJd(r.jdUt); }
   };
+  // Inspection cameras never change the simulation or the user's orbit.
   const viewBtns = { '3d': $('v3d'), top: $('vtop') };
-  for (const [v, b] of Object.entries(viewBtns)) b.onclick = () => { stage.setView(v); Object.values(viewBtns).forEach((x) => x.classList.toggle('on', x === b)); };
+  let detail = null;
+  const setDetail = (mode) => {
+    detail = mode;
+    const planet = mode?.startsWith('body:') ? mode.slice(5) : null;
+    const subject = orrery.decks[planet || 'moon'];
+    stage.setDetail(mode, mode === 'shadows' ? orrery.decks.saturn.gearMeshes[2] : subject.ball);
+    const base = mode === 'base';
+    plinth.visible = orrery.dial.group.visible = orrery.earth.visible = !base;
+    if (planet || mode === 'shadows') orrery.earth.visible = false;
+    for (const deck of Object.values(orrery.decks)) {
+      deck.group.visible = !base && (!planet || deck === subject) &&
+        (mode !== 'train' || deck.name === 'moon') &&
+        (mode !== 'shadows' || deck.name === 'saturn');
+    }
+    for (const [v, b] of Object.entries(viewBtns)) b.classList.toggle('on', !mode && v === stage.view);
+    for (const t of Object.values(trails)) t.line.visible = S.showTrail && !mode;
+  };
+  for (const [v, b] of Object.entries(viewBtns)) b.onclick = () => {
+    stage.setView(v);
+    setDetail(null);
+  };
+  const shortcuts = { KeyM: 'phase', KeyG: 'train', KeyB: 'base', KeyS: 'shadows' };
+  orrery.order.forEach((name,i) => { shortcuts['Digit' + (i + 1)] = 'body:' + name; });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.altKey || e.metaKey || e.ctrlKey ||
+        e.target.closest('input:not([type=range]),select,textarea,[contenteditable]')) return;
+    if (/^Digit/.test(e.code) && e.target.closest('input')) return;
+    const mode = shortcuts[e.code];
+    if (mode) {
+      if (mode !== 'phase' && !S.showGears) $('gears').click();
+      setDetail(detail === mode ? null : mode);
+    }
+    if (e.code === 'Escape' && detail) setDetail(null);
+  });
   $('follow').onclick = () => {
     S.follow = !S.follow;
     $('follow').classList.toggle('on', S.follow);
@@ -161,7 +208,7 @@ async function main() {
   };
   const setTrails = (on) => {
     S.showTrail = on;
-    Object.values(trails).forEach((t) => { t.line.visible = on; });
+    Object.values(trails).forEach((t) => { t.line.visible = on && !detail; });
     $('trail').classList.toggle('on', on);
     $('trail').setAttribute('aria-pressed', on);
     $('legend').hidden = !on;
@@ -169,9 +216,16 @@ async function main() {
   setTrails(S.showTrail);
   $('trail').onclick = () => setTrails(!S.showTrail);
   $('gears').onclick = () => {
+    if (detail && detail !== 'phase') setDetail(null);
     S.showGears = !S.showGears;
     $('gears').classList.toggle('on', S.showGears);
-    orrery.group.traverse((o) => { if (o.isMesh) o.visible = S.showGears || keep.has(o); });
+    // A ball rides on its output gear. Hiding the parent would hide it too.
+    orrery.group.traverse((o) => {
+      if (o.isMesh && !keep.has(o)) {
+        if (S.showGears) o.layers.enable(0);
+        else o.layers.disable(0);
+      }
+    });
     stage.key.castShadow = S.showGears; // bare balls' shadows read as smudges on the chart
   };
   window.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); setPlay(!S.playing); } });

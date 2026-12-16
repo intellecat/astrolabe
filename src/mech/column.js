@@ -1,4 +1,4 @@
-// The central column: coaxial tubes rising out of the closed plinth. The
+// The central column: coaxial tubes rising out of the open frame. The
 // innermost is the Earth's solid, fixed post; then a pair of tubes per
 // epicyclic deck (one per arm deck), the top deck's innermost.
 import * as THREE from 'three';
@@ -15,6 +15,11 @@ function tubeMesh(rIn, rOut, y0, y1, mat) {
     s.holes.push(h);
   }
   const g = new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 48 });
+  // Successive sleeves expose different portions of the same patina.
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) + 5.31 * rOut, uv.getY(i) + 2.71 * rOut);
+  }
   g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, mat);
   m.position.y = y0;
@@ -25,11 +30,14 @@ function tubeMesh(rIn, rOut, y0, y1, mat) {
 /** @param {{tubes:{name:string,body:string,rIn:number,rOut:number,top:number,mat?:string}[]}} o */
 export function buildColumn({ tubes }, mats) {
   const group = new THREE.Group();
-  const proxies = [];
+  const proxies = [], byBody = new Map();
   for (const t of tubes) {
-    const m = tubeMesh(t.rIn, t.rOut, BASE, t.top, mats[t.mat ?? 'brassLinear']);
+    const bottom = t.bottom ?? BASE;
+    const m = tubeMesh(t.rIn, t.rOut, bottom, t.top, mats[t.mat ?? 'brassLinear']);
     group.add(m);
-    proxies.push(ring(m, t.body, t.name, [0, 0], t.rIn, t.rOut, 0, t.top - BASE));
+    const proxy = ring(m, t.body, t.name, [0, 0], t.rIn, t.rOut, 0, t.top - bottom);
+    proxies.push(proxy);
+    byBody.set(t.body, proxy);
   }
-  return { group, proxies };
+  return { group, proxies, byBody };
 }

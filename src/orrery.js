@@ -2,11 +2,12 @@
 // post, and the zodiac-and-calendar ring; drives them from the ephemeris.
 // DOM-free, so the tests build exactly what the page shows.
 import * as THREE from 'three';
-import { skyAt } from './astro/sky.js';
+import { skyAt, DEG } from './astro/sky.js';
 import { solvePlanet, solveSimple, PLANETS } from './astro/rig.js';
 import { buildEpicycleDeck, buildArmDeck, DECK } from './mech/layer.js';
 import { buildColumn } from './mech/column.js';
 import { buildDial, DIAL } from './mech/dial.js';
+import { buildSolarRelay } from './mech/solarRelay.js';
 import { sphere } from './mech/collision.js';
 
 /**
@@ -15,7 +16,7 @@ import { sphere } from './mech/collision.js';
  * R = m(Z + Zi); the ranges below keep every epicycle clear of the column.
  */
 export const DECKS = [
-  { name: 'moon', label: '月', kind: 'arm', R: 1.6, ballR: 0.17 },
+  { name: 'moon', label: '月', kind: 'phase', Z: 20, Zi: 20, m: .04, ballR: 0.17 },
   { name: 'mercury', label: '水', kind: 'epicycle', Z: 22, Zi: 18, m: 0.06, ballR: 0.15 }, // R 2.4
   { name: 'venus', label: '金', kind: 'epicycle', Z: 30, Zi: 25, m: 0.08, ballR: 0.2 }, // R 4.4
   { name: 'sun', label: '日', kind: 'arm', R: 5.2, ballR: 0.34 },
@@ -35,7 +36,16 @@ const BASE = 0.05; // top of the bearing plate
 export function allocateTubes(decks = DECKS) {
   let r = POST_R + TUBE_GAP;
   const next = () => { const t = { rIn: r, rOut: r + TUBE_WALL }; r += TUBE_WALL + TUBE_GAP; return t; };
-  return decks.map((d) => (d.kind === 'arm' ? { tube: next() } : (() => { const central = next(); return { central, carrier: next() }; })()));
+  return decks.map((d) => {
+    if (d.kind === 'arm') return { tube: next() };
+    if (d.kind === 'phase') {
+      // Split the previous 0.05 lunar sleeve into two thin-walled tubes.
+      // Preserve every lower bore and deck clearance.
+      const { rIn, rOut } = next();
+      return { central: { rIn, rOut: rIn + .018 }, carrier: { rIn: rOut - .018, rOut } };
+    }
+    return { central: next(), carrier: next() };
+  });
 }
 
 /**
@@ -56,7 +66,7 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
     const common = { ...s, y0: y, ballMat: look.ball ?? mats.brassDark, ringMat: s.ring ? look.ring ?? mats.brassDark : undefined };
     const d = s.kind === 'arm'
       ? buildArmDeck({ ...common, tube: tubes[i].tube }, mats)
-      : buildEpicycleDeck({ ...common, k: PLANETS[s.name].k, tubes: tubes[i] }, mats);
+      : buildEpicycleDeck({ ...common, k: s.kind === 'phase' ? 0 : PLANETS[s.name].k, tubes: tubes[i] }, mats);
     built[i] = d;
     group.add(d.group);
     y = d.topY + DECK_CLEARANCE + DECK.flangeH;
@@ -64,11 +74,23 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
 
   // The Earth stands still on its post at the top. Its axis points at the
   // celestial pole: tilted by the obliquity toward ecliptic longitude 90°.
-  const earthY = built[0].topY + DECK.flangeH + EARTH_R;
+  const earthY = built[0].topY + .185 + EARTH_R;
   const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 64, 32), mats.globe ?? mats.brassDark);
   earth.position.y = earthY;
   earth.rotation.x = -OBLIQUITY; // the globe's pole (+Y) tips toward −Z, i.e. λ = 90°
   earth.castShadow = true;
+  // The fixed meridian and polar journals share the globe's obliquity.
+  const meridian = new THREE.Mesh(new THREE.TorusGeometry(EARTH_R + .063, .014, 12, 96, Math.PI), mats.bright);
+  meridian.rotation.z = Math.PI / 2;
+  meridian.name = '子午环';
+  const pivots = new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,.886,24), mats.brassDark);
+  earth.add(meridian, pivots);
+  for (const sign of [-1, 1]) {
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(.029,24,16), mats.bright);
+    finial.position.y = sign * .422;
+    earth.add(finial);
+  }
+  earth.traverse(p => { p.castShadow = p.receiveShadow = true; });
   group.add(earth);
 
   const colTubes = [{ name: '地球立柱', body: 'static', rIn: 0, rOut: POST_R, top: earthY - EARTH_R * 0.9, mat: 'iron' }];
@@ -80,15 +102,26 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
       colTubes.push({ name: `${s.label}·均轮驱动管`, body: `${s.name}:carrier`, ...tubes[i].carrier, top: d.carrierTop });
     }
   });
+  // Stagger the ends in the open chassis. Between the two relay
+  // levels the intervening sleeves must terminate above the return wheel.
+  const solarRadius = colTubes.find(t => t.body === 'sun:arm').rOut;
+  for (const t of colTubes) {
+    t.bottom = t.body === 'static' ? -1.0 : t.body === 'moon:central' ? -.87
+      : t.body === 'sun:arm' ? -.37 : t.rOut < solarRadius ? -.52 : -.08;
+  }
   const column = buildColumn({ tubes: colTubes }, mats);
   group.add(column.group);
   const dial = buildDial(m2);
   group.add(dial.group);
 
   const decks = Object.fromEntries(built.map((d) => [d.name, d]));
-  const proxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies, sphere(group, 'static', '地球', [0, earthY, 0], EARTH_R)];
-  const allowed = new Set(built.flatMap((d) => [...d.allowed]));
-  const meshPairs = built.flatMap((d) => d.meshPairs);
+  const relay = buildSolarRelay(mats, column);
+  group.add(relay.group);
+  // The upper input and the return wheel rotate as one physical shaft.
+  column.byBody.get('moon:central').obj.attach(decks.moon.gearMeshes[0]);
+  const proxies = [...relay.proxies, ...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies, sphere(group, 'static', '地球', [0, earthY, 0], .452)];
+  const allowed = new Set([...relay.allowed, ...built.flatMap((d) => [...d.allowed])]);
+  const meshPairs = [...relay.meshPairs, ...built.flatMap((d) => d.meshPairs)];
 
   /** Solve one body at jd (only the ephemeris calls it needs). */
   function solve(name, sky, jd) {
@@ -99,7 +132,7 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [name]);
 
   return {
-    group, decks, column, dial, earth, earthY, proxies, allowed, meshPairs,
+    group, decks, column, relay, dial, earth, earthY, proxies, allowed, meshPairs,
     order: DECKS.map((d) => d.name),
     /**
      * Drive every deck to jd. Given an observing site, also report the
@@ -110,7 +143,15 @@ export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
     update(eph, jd, site) {
       const sky = skyAt(eph, jd);
       const state = {};
-      for (const d of built) { state[d.name] = solve(d.name, sky, jd); d.update(state[d.name]); }
+      for (const d of built) state[d.name] = solve(d.name, sky, jd);
+      const drive = relay.update(state.sun.alpha * DEG);
+      for (const d of built) {
+        const pl = state[d.name];
+        if (d.kind === 'phase') {
+          column.byBody.get('moon:carrier').obj.rotation.y = pl.alpha * DEG;
+          d.update(pl, drive);
+        } else d.update(pl);
+      }
       if (site) state.angles = eph.ascMc(jd, site.lon, site.lat);
       return state;
     },

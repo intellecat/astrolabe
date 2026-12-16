@@ -35,7 +35,7 @@ export function buildDial(mats) {
   const { rIn, rOut, h } = DIAL.zodiac;
   const face = mats.zodiacFace ?? mats.brassLinear;
   const plate = new THREE.Mesh(annulusGeometry(rIn, rOut, h), [face, mats.brassDark]);
-  plate.receiveShadow = true;
+  plate.castShadow = plate.receiveShadow = true;
   group.add(plate, bead(rOut, 0.035, h, mats.brassDark), bead(rIn, 0.03, h, mats.brassDark));
   return {
     group,
