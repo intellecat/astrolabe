@@ -1,6 +1,6 @@
 import { fromWasm } from '@astrologer/ephemera';
 import wasmUrl from '@astrologer/ephemera/wasm/ephemeris-1as.wasm?url';
-import { clampJd, JD_MIN, JD_MAX, skyAt } from './astro/sky.js';
+import { clampJd, JD_MIN, JD_MAX, SIGN_NAMES, skyAt } from './astro/sky.js';
 import { CITIES } from './astro/sites.js';
 import { localToJd, jdToLocal, fmtOffset, validZone } from './astro/time.js';
 import { DIAL } from './mech/dial.js';
@@ -16,15 +16,15 @@ const $ = (id) => document.getElementById(id);
 
 // Display data per body: glyph, trail window (≈ one synodic cycle) and colour.
 const BODY = {
-  moon: { glyph: '☽', name: '月亮', window: 27.3, step: 0.2, color: '#d9dde3' },
-  mercury: { glyph: '☿', name: '水星', window: 116, step: 0.5, color: '#b8c2cc' },
-  venus: { glyph: '♀', name: '金星', window: 584, step: 1, color: '#f3e3b5' },
-  sun: { glyph: '☉', name: '太阳', window: 365.25, step: 2, color: '#ffc96b' },
-  mars: { glyph: '♂', name: '火星', window: 780, step: 1, color: '#f0a070' },
-  jupiter: { glyph: '♃', name: '木星', window: 399, step: 2, color: '#e3c49a' },
-  saturn: { glyph: '♄', name: '土星', window: 378, step: 2, color: '#e9dcae' },
+  moon: { glyph: '☽', name: 'Moon', window: 27.3, step: 0.2, color: '#d9dde3' },
+  mercury: { glyph: '☿', name: 'Mercury', window: 116, step: 0.5, color: '#b8c2cc' },
+  venus: { glyph: '♀', name: 'Venus', window: 584, step: 1, color: '#f3e3b5' },
+  sun: { glyph: '☉', name: 'Sun', window: 365.25, step: 2, color: '#ffc96b' },
+  mars: { glyph: '♂', name: 'Mars', window: 780, step: 1, color: '#f0a070' },
+  jupiter: { glyph: '♃', name: 'Jupiter', window: 399, step: 2, color: '#e3c49a' },
+  saturn: { glyph: '♄', name: 'Saturn', window: 378, step: 2, color: '#e9dcae' },
 };
-const STATION = 0.02; // °/day: below this a planet is shown as stationary (留)
+const STATION = 0.02; // °/day: below this a planet is shown as stationary
 
 async function main() {
   const eph = await fromWasm(await (await fetch(wasmUrl)).arrayBuffer());
@@ -66,7 +66,7 @@ async function main() {
   stage.onResize.push(syncRes);
 
   // --- read-out table ---------------------------------------------------------
-  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td><button data-body="${n}" title="查看${BODY[n].name}特写"><span class="g" aria-hidden="true">${BODY[n].glyph}︎</span>${BODY[n].name}</button></td><td class="lon"></td><td class="st"></td></tr>`).join('');
+  $('bodies').innerHTML = orrery.order.map((n) => `<tr id="row-${n}"><td><button data-body="${n}" title="View ${BODY[n].name} close-up"><span class="g" aria-hidden="true">${BODY[n].glyph}︎</span>${BODY[n].name}</button></td><td class="lon"></td><td class="st"></td></tr>`).join('');
   const rows = Object.fromEntries(orrery.order.map((n) => {
     const r = $(`row-${n}`);
     return [n, { lon: r.querySelector('.lon'), st: r.querySelector('.st') }];
@@ -80,28 +80,32 @@ async function main() {
   const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true }; // trails start hidden
 
   // --- observing site (remembered in this browser) ------------------------------
+  const siteIndex = site => CITIES.findIndex(c => c.lat === site.lat && c.lon === site.lon && c.tz === site.tz);
   const loadSite = () => {
     try {
       const v = JSON.parse(localStorage.getItem('orrery.site'));
-      if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && validZone(v.tz)) return v;
+      if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && validZone(v.tz)) {
+        // Resolve saved sites by coordinates so older display names follow the UI language.
+        const { lat, lon, tz } = v;
+        return { lat, lon, tz, name: CITIES[siteIndex(v)]?.name ?? 'Custom' };
+      }
     } catch { /* storage unavailable */ }
     return { ...CITIES.find(city => city.tz === 'Europe/London') };
   };
   S.site = loadSite();
   const saveSite = () => { try { localStorage.setItem('orrery.site', JSON.stringify(S.site)); } catch { /* ignore */ } };
   const pad=n=>String(n).padStart(2,'0');
-  const signs='白羊 金牛 双子 巨蟹 狮子 处女 天秤 天蝎 射手 摩羯 水瓶 双鱼'.split(' ');
   function formatLon(degrees){
     const minutes=Math.round(((degrees%360+360)%360)*60)%21600;
-    return signs[Math.floor(minutes/1800)]+' '+pad(Math.floor(minutes/60)%30)+'°'+pad(minutes%60)+'′';
+    return SIGN_NAMES[Math.floor(minutes/1800)]+' '+pad(Math.floor(minutes/60)%30)+'°'+pad(minutes%60)+'′';
   }
   const fmt=t=>t.year+'-'+pad(t.month)+'-'+pad(t.day)+' '+pad(t.hour)+':'+pad(t.minute);
   const text=(el,s)=>{if(el.textContent!==s)el.textContent=s;};
   function setPlay(p){
     S.playing=p;
     $('play').classList.toggle('paused',!p);
-    $('play').title=(p?'暂停':'播放')+'（空格）';
-    $('play').setAttribute('aria-label',p?'暂停':'播放');
+    $('play').title=(p?'Pause':'Play')+' (Space)';
+    $('play').setAttribute('aria-label',p?'Pause':'Play');
   }
 
   // A single open panel. Editing holds time until the user applies or cancels.
@@ -140,8 +144,8 @@ async function main() {
     if(!e.target.closest('.pop,[data-pop]'))closePop(false);
   });
   $('play').onclick=()=>{closePop(false);setPlay(!S.playing);};
-  const rates=[[1/86400,'实时'],[1/24,'1 小时/秒'],[.25,'6 小时/秒'],[1,'1 天/秒'],
-    [4,'4 天/秒'],[10,'10 天/秒'],[30,'30 天/秒'],[100,'100 天/秒']];
+  const rates=[[1/86400,'Real time'],[1/24,'1 h/s'],[.25,'6 h/s'],[1,'1 d/s'],
+    [4,'4 d/s'],[10,'10 d/s'],[30,'30 d/s'],[100,'100 d/s']];
   function showRate(){
     rates.forEach(([speed,label],i)=>{
       const active=speed===S.speed;
@@ -162,10 +166,10 @@ async function main() {
     Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.('timeZone')??[])]);
   for(const zone of zones)$('tz').add(new Option(zone,zone));
   CITIES.forEach((c,i)=>$('city').add(new Option(c.name,String(i))));
-  $('city').add(new Option('自定义经纬度','custom'));
+  $('city').add(new Option('Custom coordinates','custom'));
   function draft(){
     return $('city').value==='custom'
-      ? {name:'自定义',tz:$('tz').value,lat:+$('lat').value,lon:+$('lon').value}
+      ? {name:'Custom',tz:$('tz').value,lat:+$('lat').value,lon:+$('lon').value}
       : {...CITIES[+$('city').value]};
   }
   const civil=(jd,tz)=>fmt(jdToLocal(eph,jd,tz)).replace(' ','T');
@@ -183,7 +187,7 @@ async function main() {
   }
   function edit(){
     resume=S.playing;setPlay(false);edited=false;
-    const i=CITIES.findIndex(c=>c.lat===S.site.lat&&c.lon===S.site.lon&&c.tz===S.site.tz);
+    const i=siteIndex(S.site);
     $('city').value=i<0?'custom':String(i);
     for(const id of ['lat','lon','tz'])$(id).value=S.site[id];
     $('error').hidden=true;
@@ -208,7 +212,7 @@ async function main() {
     const {tz}=draft();
     const r=localToJd(eph,{year,month,day,hour,minute},tz);
     if(!r||civil(r.jdUt,tz)!==$('date').value){
-      $('error').textContent='当地没有这个时间，请检查日期或夏令时。';
+      $('error').textContent='This local time does not exist. Check the date and daylight saving time.';
       $('error').hidden=false;return;
     }
     apply(r.jdUt);
@@ -220,7 +224,7 @@ async function main() {
     closePop(false);
     document.body.classList.toggle('clean',value);
     $('notice').hidden=!value||!announce;
-    $('notice').textContent='轻点画面或按 H 恢复界面';
+    $('notice').textContent='Tap or press H to restore controls';
     clearTimeout(timer);timer=setTimeout(()=>{$('notice').hidden=true;},1900);
     window.dispatchEvent(new Event('resize'));
   }
@@ -252,7 +256,7 @@ async function main() {
     }
     for(const [v,b] of Object.entries(viewBtns))b.setAttribute('aria-pressed',!mode&&v===stage.view);
     $('exit').hidden=!mode;
-    text($('o-camera'),mode?'特写':stage.view==='3d'?'立体':'顶视');
+    text($('o-camera'),mode?'Detail':stage.view==='3d'?'3D':'Top');
     $('follow-row').hidden=stage.view!=='top'||!!mode;
     for (const t of Object.values(trails)) t.line.visible = S.showTrail && !mode;
   };
@@ -364,7 +368,7 @@ async function main() {
       scene.updateMatrixWorld();
       const m=measureMesh(orrery.meshPairs);
       const hits=findCollisions(orrery.proxies,orrery.allowed);
-      if(m.worst>.01||hits.length)console.warn('机械自检',S.jd,m,hits);
+      if(m.worst>.01||hits.length)console.warn('Mechanical check',S.jd,m,hits);
     }
     stage.render();
 
@@ -378,9 +382,9 @@ async function main() {
       for (const n of orrery.order) {
         const st = state[n];
         text(rows[n].lon, formatLon(st.lambda));
-        const label = n === 'sun' || n === 'moon' ? '顺' : Math.abs(st.speed) < STATION ? '留' : st.retro ? '逆' : '顺';
+        const label = n === 'sun' || n === 'moon' ? 'Direct' : Math.abs(st.speed) < STATION ? 'Stationary' : st.retro ? 'Retrograde' : 'Direct';
         text(rows[n].st, label);
-        rows[n].st.className = `st ${label === '逆' ? 'retro' : label === '留' ? 'station' : ''}`;
+        rows[n].st.className = `st ${label === 'Retrograde' ? 'retro' : label === 'Stationary' ? 'station' : ''}`;
       }
     }
     requestAnimationFrame(tick);
@@ -390,4 +394,4 @@ async function main() {
   requestAnimationFrame(tick);
 }
 
-main().catch((e) => { $('loading').textContent = `加载失败：${e.message}`; console.error(e); });
+main().catch((e) => { $('loading').textContent = `Unable to load the orrery. ${e.message}`; console.error(e); });

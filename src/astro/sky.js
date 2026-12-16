@@ -42,7 +42,7 @@ export function skyAt(eph, jdUt, names = BODIES) {
 }
 
 const SIGNS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
-export const SIGN_NAMES = ['白羊', '金牛', '双子', '巨蟹', '狮子', '处女', '天秤', '天蝎', '射手', '摩羯', '水瓶', '双鱼'];
+export const SIGN_NAMES = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
 /** "♈︎ 12°34′" (text presentation selector keeps glyphs out of emoji fonts). */
 export function formatLon(lon) {
   const l = ((lon % 360) + 360) % 360;

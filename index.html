@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f0e">
-  <title>地心天象仪 · Astrolabe</title>
+  <title>Astrolabe · Geocentric Orrery</title>
 </head>
 <body>
-  <main id="view" aria-label="地心天象仪。拖动旋转，滚轮或双指缩放，空格暂停"></main>
-  <div id="loading" role="status">正在加载星历…</div>
+  <main id="view" aria-label="Geocentric orrery. Drag to rotate, scroll or pinch to zoom, and press Space to pause or resume."></main>
+  <div id="loading" role="status">Loading ephemeris…</div>
   <header>
     <h1>
       <svg viewBox="0 0 48 48" aria-hidden="true" class="seal">
@@ -17,62 +17,62 @@
         <ellipse cx="24" cy="24" rx="19" ry="6" transform="rotate(29 24 24)"/>
         <path d="M13 44 35 4M3 24h7m28 0h7"/><circle cx="24" cy="24" r="2" fill="currentColor"/>
       </svg>
-      <span>ASTROLABE<small>地心天象仪</small></span>
+      <span>ASTROLABE<small>Geocentric Orrery</small></span>
     </h1>
-    <nav aria-label="信息与显示">
-      <button id="data" data-pop="panel" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4zM12 7v13"/></svg>星历</button>
-      <button id="hide" aria-label="隐藏界面，轻点画面恢复" title="隐藏界面（H），轻点画面恢复"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
+    <nav aria-label="Information and display">
+      <button id="data" data-pop="panel" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4zM12 7v13"/></svg>Ephemeris</button>
+      <button id="hide" aria-label="Hide controls. Tap the scene to restore them." title="Hide controls (H). Tap the scene to restore them."><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg></button>
     </nav>
   </header>
   <div id="dock">
-    <div id="bar" role="group" aria-label="观测控制">
-      <button id="play" aria-label="暂停" title="暂停（空格）">
+    <div id="bar" role="group" aria-label="Orrery controls">
+      <button id="play" aria-label="Pause" title="Pause (Space)">
         <svg viewBox="0 0 24 24"><path id="pause-icon" d="M6.5 5h4v14h-4zm7 0h4v14h-4z"/><path id="play-icon" d="M7 4 20 12 7 20Z"/></svg>
       </button>
-      <button id="rate" data-pop="speeds" aria-expanded="false" title="播放速度与方向"><span id="o-speed"></span></button>
-      <button id="when" data-pop="editor" aria-expanded="false" title="设置观测时间与地点">
+      <button id="rate" data-pop="speeds" aria-expanded="false" title="Playback speed and direction"><span id="o-speed"></span></button>
+      <button id="when" data-pop="editor" aria-expanded="false" title="Set date, time and location">
         <span id="o-local"></span><span id="o-site"></span>
       </button>
-      <button id="camera" data-pop="views" aria-expanded="false" title="视角与显示">
-        <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span id="o-camera">立体</span>
+      <button id="camera" data-pop="views" aria-expanded="false" title="View options">
+        <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span id="o-camera">3D</span>
       </button>
     </div>
-    <section id="speeds" class="pop" aria-label="时间流速" hidden>
-      <h2>时间流速</h2>
+    <section id="speeds" class="pop" aria-label="Playback speed" hidden>
+      <h2>Playback speed</h2>
       <div id="rates"></div>
-      <label class="option">倒放<input type="checkbox" id="rev"></label>
+      <label class="option">Reverse<input type="checkbox" id="rev"></label>
     </section>
     <form id="editor" class="pop" hidden>
-      <h2>观测时间与地点</h2>
-      <label>当地时间<input type="datetime-local" id="date" required></label>
-      <label>观测地<select id="city"></select></label>
+      <h2>Time and location</h2>
+      <label>Local date and time<input type="datetime-local" id="date" required></label>
+      <label>Location<select id="city"></select></label>
       <div id="custom" hidden>
-        <label>时区<select id="tz"></select></label>
+        <label>Time zone<select id="tz"></select></label>
         <div class="grid">
-          <label>纬度 °<input id="lat" required type="number" step="any" min="-89.9" max="89.9"></label>
-          <label>经度 °<input id="lon" required type="number" step="any" min="-180" max="180"></label>
+          <label>Latitude (°)<input id="lat" required type="number" step="any" min="-89.9" max="89.9"></label>
+          <label>Longitude (°)<input id="lon" required type="number" step="any" min="-180" max="180"></label>
         </div>
       </div>
       <p id="error" role="alert" hidden></p>
-      <div class="actions"><button type="button" id="now">回到现在</button><button class="apply">确定</button></div>
+      <div class="actions"><button type="button" id="now">Now</button><button class="apply">Apply</button></div>
     </form>
-    <section id="views" class="pop" aria-label="视角与显示" hidden>
-      <div class="grid"><button id="v3d" aria-pressed="true">立体</button><button id="vtop" aria-pressed="false">顶视</button></div>
-      <label class="option">齿轮<input id="gears" type="checkbox" checked></label>
-      <label class="option">行星轨迹<input id="trail" type="checkbox"></label>
-      <label class="option" id="follow-row" hidden>跟随上升点<input type="checkbox" id="follow" checked></label>
-      <small id="held" hidden>超过 2 小时/秒时暂停跟随</small>
-      <button id="reset">重置视角</button>
+    <section id="views" class="pop" aria-label="View options" hidden>
+      <div class="grid"><button id="v3d" aria-pressed="true">3D</button><button id="vtop" aria-pressed="false">Top</button></div>
+      <label class="option">Gears<input id="gears" type="checkbox" checked></label>
+      <label class="option">Planetary trails<input id="trail" type="checkbox"></label>
+      <label class="option" id="follow-row" hidden>Follow ascendant<input type="checkbox" id="follow" checked></label>
+      <small id="held" hidden>Tracking pauses above 2 h/s.</small>
+      <button id="reset">Reset view</button>
     </section>
   </div>
-  <aside id="panel" class="pop" aria-label="七曜星历" hidden>
-    <h2>七曜星历<button id="close" aria-label="关闭星历"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></h2>
+  <aside id="panel" class="pop" aria-label="Ephemeris" hidden>
+    <h2>Ephemeris<button id="close" aria-label="Close ephemeris"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></h2>
     <p id="o-ut"></p>
-    <table><thead><tr><th>天体</th><th>黄经</th><th>运行</th></tr></thead><tbody id="bodies"></tbody></table>
-    <dl><dt>上升点</dt><dd id="o-asc"></dd><dt>天顶</dt><dd id="o-mc"></dd></dl>
-    <small id="legend" hidden>轨迹 · 浅色顺行　<span>红色逆行</span></small>
+    <table><thead><tr><th>Body</th><th>Longitude</th><th>Motion</th></tr></thead><tbody id="bodies"></tbody></table>
+    <dl><dt>Ascendant</dt><dd id="o-asc"></dd><dt>Midheaven</dt><dd id="o-mc"></dd></dl>
+    <small id="legend" hidden>Trails · Direct &nbsp; / &nbsp; <span>Retrograde</span></small>
   </aside>
-  <button id="exit" hidden title="退出特写（Esc）">‹　返回全景</button>
+  <button id="exit" hidden title="Exit close-up (Esc)">‹ Back to overview</button>
   <div id="notice" hidden role="status"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
