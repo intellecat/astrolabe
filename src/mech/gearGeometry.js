@@ -96,27 +96,3 @@ export function gearGeometry(o) {
   return g;
 }
 
-/**
- * Bevel gear, approximated by tapering the spur profile towards the pitch-cone
- * apex (teeth stay radial, as on a crown wheel when the cone is flat).
- * Local +Y is the gear's axis pointing AWAY from the apex; the small end sits
- * at y = 0, the large end (pitch radius m·Z/2) at y = F; the apex is at
- * y = −apex, returned with the geometry.
- * @param {object} o { Z, m, gamma (pitch-cone half angle, rad), F (face width), bore }
- */
-export function bevelGearGeometry({ Z, m, gamma, F, bore = 0 }) {
-  const rp = (m * Z) / 2;
-  const toApexLarge = rp / Math.tan(gamma); // axial distance apex → large end
-  const face = Math.min(F, 0.6 * toApexLarge);
-  const apex = toApexLarge - face; // axial distance apex → small end
-  const g = new THREE.ExtrudeGeometry(gearShape({ Z, m, bore }), { depth: face, bevelEnabled: false, curveSegments: 24 });
-  g.rotateX(-Math.PI / 2); // extrusion → +Y; y ∈ [0, face]
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const k = (apex + pos.getY(i)) / toApexLarge; // radius scale: 1 at the large end
-    pos.setX(i, pos.getX(i) * k);
-    pos.setZ(i, pos.getZ(i) * k);
-  }
-  g.computeVertexNormals();
-  return { geometry: g, apex, face, rp };
-}

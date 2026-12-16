@@ -5,7 +5,6 @@ import { createEphemeraSync } from '@astrologer/ephemera';
 import { JD_MIN, JD_MAX } from '../src/astro/sky.js';
 import { buildOrrery } from '../src/orrery.js';
 import { findCollisions } from '../src/mech/collision.js';
-import { CITIES } from '../src/astro/sites.js';
 
 const eph = createEphemeraSync();
 const stub = () => new THREE.MeshBasicMaterial();
@@ -22,23 +21,11 @@ test('no two parts of the whole orrery ever pass through each other', () => {
   const t0 = eph.julianDate(2024, 6, 1);
   for (let jd = t0; jd < t0 + 730; jd += 1 / 8) times.push(jd);
   for (const jd of times) {
-    orrery.update(eph, jd, CITIES[0]);
+    orrery.update(eph, jd);
     scene.updateMatrixWorld(true);
     for (const h of findCollisions(orrery.proxies, orrery.allowed)) {
       const key = `${h.a} × ${h.b}`;
       seen.set(key, Math.max(seen.get(key) ?? 0, h.depth));
-    }
-  }
-  // Every preset site gets its own armillary: sweep the heavens through all hours.
-  for (const c of CITIES) {
-    for (let i = 0; i < 700; i++) {
-      const jd = 2451545 + i * 3.71 + Math.random();
-      orrery.update(eph, jd, c);
-      scene.updateMatrixWorld(true);
-      for (const h of findCollisions(orrery.proxies, orrery.allowed)) {
-        const key = `${c.name}: ${h.a} × ${h.b}`;
-        seen.set(key, Math.max(seen.get(key) ?? 0, h.depth));
-      }
     }
   }
   const report = [...seen].map(([k, d]) => `${k}: ${d.toFixed(3)}`).join('\n');

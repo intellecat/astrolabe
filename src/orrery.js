@@ -1,12 +1,13 @@
-// Assembles the seven decks, the coaxial column, the diurnal armillary with
-// the Earth on top, and the zodiac-and-calendar ring; drives them from the ephemeris. DOM-free, so the tests build exactly what the page shows.
+// Assembles the seven decks, the coaxial column with the Earth on its fixed
+// post, and the zodiac-and-calendar ring; drives them from the ephemeris.
+// DOM-free, so the tests build exactly what the page shows.
 import * as THREE from 'three';
 import { skyAt } from './astro/sky.js';
 import { solvePlanet, solveSimple, PLANETS } from './astro/rig.js';
 import { buildEpicycleDeck, buildArmDeck, DECK } from './mech/layer.js';
 import { buildColumn } from './mech/column.js';
 import { buildDial, DIAL } from './mech/dial.js';
-import { buildArmillary, ARM } from './mech/armillary.js';
+import { sphere } from './mech/collision.js';
 
 /**
  * Top to bottom, in the Ptolemaic order. Lower decks are wider, so from the
@@ -23,32 +24,30 @@ export const DECKS = [
   { name: 'saturn', label: '土', kind: 'epicycle', Z: 32, Zi: 28, m: 0.12, ballR: 0.24, ring: true }, // R 7.2
 ];
 
+export const EARTH_R = 0.34;
+const POST_R = 0.09; // the Earth's fixed post, innermost of the column
+const OBLIQUITY = 23.4393 * Math.PI / 180;
 const TUBE_WALL = 0.05, TUBE_GAP = 0.015;
 const DECK_CLEARANCE = 0.06; // between one deck's top and the next deck's flange
 const BASE = 0.05; // top of the bearing plate
 
-/**
- * Coaxial tubes, innermost first: the solid diurnal shaft, the fixed sleeve,
- * then the decks from the top down (the top deck gets the longest tubes).
- */
+/** Coaxial tubes, innermost first: the top deck gets the innermost (longest) tubes. */
 export function allocateTubes(decks = DECKS) {
-  let r = ARM.shaftR + TUBE_GAP;
+  let r = POST_R + TUBE_GAP;
   const next = () => { const t = { rIn: r, rOut: r + TUBE_WALL }; r += TUBE_WALL + TUBE_GAP; return t; };
-  const sleeve = next();
-  const perDeck = decks.map((d) => (d.kind === 'arm' ? { tube: next() } : (() => { const central = next(); return { central, carrier: next() }; })()));
-  return { shaft: { rIn: 0, rOut: ARM.shaftR }, sleeve, perDeck };
+  return decks.map((d) => (d.kind === 'arm' ? { tube: next() } : (() => { const central = next(); return { central, carrier: next() }; })()));
 }
 
 /**
  * @param {object} mats createMaterials() output (or test stubs)
  * @param {Record<string, {ball: THREE.Material, ring?: THREE.Material}>} looks per-deck ball materials
+ * @param {{sunLon?: number[]}} [o] Sun's longitude per day, for the calendar engraving
  */
-export function buildOrrery(mats, looks = {}, { sunLon, site = { lat: 39.9042, lon: 116.4074 } } = {}) {
+export function buildOrrery(mats, looks = {}, { sunLon } = {}) {
   const group = new THREE.Group();
-  const alloc = allocateTubes();
-  const tubes = alloc.perDeck;
+  const tubes = allocateTubes();
   // Engraved faces need canvases (browser only); tests fall back to plain materials.
-  const m2 = typeof mats.faces === 'function' ? Object.assign(Object.create(mats), mats.faces({ zodiac: DIAL.zodiac, ecliptic: ARM.ecliptic, horizon: ARM.horizon }, sunLon)) : mats;
+  const m2 = typeof mats.faces === 'function' ? Object.assign(Object.create(mats), mats.faces({ zodiac: DIAL.zodiac }, sunLon)) : mats;
   const built = new Array(DECKS.length);
   let y = BASE + DECK.flangeH + DECK_CLEARANCE;
   for (let i = DECKS.length - 1; i >= 0; i--) { // bottom-up
@@ -63,15 +62,16 @@ export function buildOrrery(mats, looks = {}, { sunLon, site = { lat: 39.9042, l
     y = d.topY + DECK_CLEARANCE + DECK.flangeH;
   }
 
-  // The armillary is made for one latitude; a new site means a new instrument.
-  const armBase = built[0].topY + 0.1;
-  let armillary = buildArmillary({ base: armBase, sleeve: alloc.sleeve, site }, m2);
-  group.add(armillary.group);
+  // The Earth stands still on its post at the top. Its axis points at the
+  // celestial pole: tilted by the obliquity toward ecliptic longitude 90°.
+  const earthY = built[0].topY + DECK.flangeH + EARTH_R;
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 64, 32), mats.globe ?? mats.brassDark);
+  earth.position.y = earthY;
+  earth.rotation.x = -OBLIQUITY; // the globe's pole (+Y) tips toward −Z, i.e. λ = 90°
+  earth.castShadow = true;
+  group.add(earth);
 
-  const colTubes = [
-    { name: '周日轴', body: 'diurnal', ...alloc.shaft, top: armillary.diurnalTop, mat: 'iron' },
-    { name: '固定套管', body: 'static', ...alloc.sleeve, top: armillary.sleeveTop },
-  ];
+  const colTubes = [{ name: '地球立柱', body: 'static', rIn: 0, rOut: POST_R, top: earthY - EARTH_R * 0.9, mat: 'iron' }];
   DECKS.forEach((s, i) => {
     const d = built[i];
     if (s.kind === 'arm') colTubes.push({ name: `${s.label}·驱动管`, body: `${s.name}:arm`, ...tubes[i].tube, top: d.carrierTop });
@@ -86,26 +86,9 @@ export function buildOrrery(mats, looks = {}, { sunLon, site = { lat: 39.9042, l
   group.add(dial.group);
 
   const decks = Object.fromEntries(built.map((d) => [d.name, d]));
-  const fixedProxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies];
-  const fixedAllowed = built.flatMap((d) => [...d.allowed]);
-  const fixedPairs = built.flatMap((d) => d.meshPairs);
-  let proxies, allowed, meshPairs;
-  const collect = () => {
-    proxies = [...fixedProxies, ...armillary.proxies];
-    allowed = new Set([...fixedAllowed, ...armillary.allowed]);
-    meshPairs = [...fixedPairs, ...armillary.meshPairs];
-  };
-  collect();
-  /** Rebuild the armillary for another site (no-op if it already fits). */
-  function setSite(s) {
-    if (s.lat === armillary.lat && s.lon === armillary.lon) return false;
-    group.remove(armillary.group);
-    armillary.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-    armillary = buildArmillary({ base: armBase, sleeve: alloc.sleeve, site: s }, m2);
-    group.add(armillary.group);
-    collect();
-    return true;
-  }
+  const proxies = [...built.flatMap((d) => d.proxies), ...column.proxies, ...dial.proxies, sphere(group, 'static', '地球', [0, earthY, 0], EARTH_R)];
+  const allowed = new Set(built.flatMap((d) => [...d.allowed]));
+  const meshPairs = built.flatMap((d) => d.meshPairs);
 
   /** Solve one body at jd (only the ephemeris calls it needs). */
   function solve(name, sky, jd) {
@@ -116,27 +99,19 @@ export function buildOrrery(mats, looks = {}, { sunLon, site = { lat: 39.9042, l
   const needs = (name) => (decks[name].kind === 'epicycle' ? ['sun', name] : [name]);
 
   return {
-    group, decks, column, dial, setSite,
-    get armillary() { return armillary; },
-    get proxies() { return proxies; },
-    get allowed() { return allowed; },
-    get meshPairs() { return meshPairs; },
+    group, decks, column, dial, earth, earthY, proxies, allowed, meshPairs,
     order: DECKS.map((d) => d.name),
     /**
-     * Drive every deck to jd and, given an observing site, the diurnal train.
+     * Drive every deck to jd. Given an observing site, also report the
+     * Ascendant and Midheaven (read-outs only; the instrument has no horizon).
      * @param {{lat:number, lon:number}} [site] degrees, north and east positive
-     * @returns per-body solved state, plus `angles` {asc, mc, armc} when a site is given
+     * @returns per-body solved state, plus `angles` {asc, mc} when a site is given
      */
-    update(eph, jd, site, { driveArmillary = true } = {}) {
+    update(eph, jd, site) {
       const sky = skyAt(eph, jd);
       const state = {};
       for (const d of built) { state[d.name] = solve(d.name, sky, jd); d.update(state[d.name]); }
-      if (site) {
-        setSite(site);
-        const { armc } = eph.houseAngles(jd, site.lon, site.lat);
-        state.angles = { ...eph.ascMc(jd, site.lon, site.lat), armc };
-        if (driveArmillary) armillary.update(armc);
-      }
+      if (site) state.angles = eph.ascMc(jd, site.lon, site.lat);
       return state;
     },
     /** Ball position (plan) and retrograde flag of one body at jd, for trails. */

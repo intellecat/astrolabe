@@ -4,8 +4,8 @@
 // footprint is either an annulus (gears with their bore, tubes, discs, balls)
 // or a stadium around a segment (arms). Most parts only rotate about Y, so this
 // is exact enough to catch real clashes while staying cheap to sweep over
-// centuries. Parts that tumble on a tilted axis (the armillary's heavens) use a
-// spherical shell: the volume they sweep in a day. Parts of one rigid body never clash with each other; meshing gear
+// centuries. Round parts that are not prisms (the Earth) use a sphere, or a
+// spherical shell for anything that tumbles on a tilted axis. Parts of one rigid body never clash with each other; meshing gear
 // pairs are allowed to overlap at their tips.
 import * as THREE from 'three';
 

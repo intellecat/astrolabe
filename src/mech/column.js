@@ -1,6 +1,6 @@
 // The central column: coaxial tubes rising out of the closed plinth. The
-// innermost is the solid diurnal shaft, then a fixed sleeve that carries the
-// armillary's bracket, then a pair of tubes per epicyclic deck (one per arm deck).
+// innermost is the Earth's solid, fixed post; then a pair of tubes per
+// epicyclic deck (one per arm deck), the top deck's innermost.
 import * as THREE from 'three';
 import { ring } from './collision.js';
 

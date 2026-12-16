@@ -43,23 +43,15 @@ async function main() {
   scene.add(orrery.group);
 
   // The bodies (and Saturn's ring) stay when the mechanism is hidden ("齿轮" toggle).
-  // With the mechanism hidden, the bodies, the armillary's rings, the Earth and the dial stay.
+  // With the mechanism hidden, the bodies, the Earth and the dial stay.
   const keep = new Set();
   const keepAll = (root) => root.traverse((o) => { if (o.isMesh) keep.add(o); });
   keepAll(orrery.dial.group);
+  keep.add(orrery.earth);
   for (const d of Object.values(orrery.decks)) {
     keep.add(d.ball);
     d.ball.parent.traverse((o) => { if (o.isMesh && o.geometry.type === 'RingGeometry') keep.add(o); });
   }
-  let keptArmillary = null;
-  const keepArmillary = () => { // the armillary is rebuilt whenever the site changes
-    const a = orrery.armillary;
-    if (a === keptArmillary) return;
-    keptArmillary = a;
-    keepAll(a.heavens);
-    for (const m of [a.earth, a.horizonRing, a.meridianRing]) keep.add(m);
-    if (!S.showGears) a.group.traverse((o) => { if (o.isMesh) o.visible = keep.has(o); });
-  };
 
   // --- trails ---------------------------------------------------------------
   const trails = {};
@@ -85,7 +77,7 @@ async function main() {
     const d = new Date();
     return eph.utcToJd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).jdUt;
   };
-  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true, autoClutch: true }; // trails start hidden
+  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true, follow: true }; // trails start hidden
 
   // --- observing site (remembered in this browser) ------------------------------
   const loadSite = () => {
@@ -156,20 +148,12 @@ async function main() {
   };
   // Top view: roll the camera so the Ascendant sits on the left (standard chart);
   // without following, 0° Aries is on the right. Faster than ~1 h/s the roll is held.
-  // Diurnal clutch: faster than 2 h/s the diurnal train is thrown out of gear and
-  // everything turning once a day stands still; slowing down engages it again.
-  // The "自动离合" toggle turns this off: the train then stays in gear at any speed.
-  const CLUTCH_SPEED = 1 / 12;
-  const tooFast = () => S.playing && S.speed > CLUTCH_SPEED;
-  const clutchOut = () => S.autoClutch && tooFast();
-  $('clutch').onclick = () => {
-    S.autoClutch = !S.autoClutch;
-    $('clutch').classList.toggle('on', S.autoClutch);
-    $('clutch').setAttribute('aria-pressed', S.autoClutch);
-  };
+  // Top-view roll is held while playing faster than ~2 h/s (the chart would spin).
+  const FOLLOW_MAX_SPEED = 1 / 12;
+  const tooFast = () => S.playing && S.speed > FOLLOW_MAX_SPEED;
   let chartUp = (180 - 90) * Math.PI / 180;
   const rollChart = (asc) => {
-    const fast = tooFast(); // the chart view never spins with the day, clutch or not
+    const fast = tooFast();
     if (S.follow && !fast) chartUp = ((asc - 90) * Math.PI) / 180;
     else if (!S.follow) chartUp = Math.PI / 2;
     stage.ortho.up.set(Math.cos(chartUp), 0, -Math.sin(chartUp));
@@ -206,29 +190,14 @@ async function main() {
     }
     S.jd = clampJd(S.jd);
 
-    const state = orrery.update(eph, S.jd, S.site, { driveArmillary: false });
-    keepArmillary();
-    const { asc, mc, armc } = state.angles;
-    // Clutch: hold the diurnal train while disengaged; on re-engaging, turn it
-    // the short way round to where it belongs (~½ s), then follow exactly.
-    const out = clutchOut();
-    if (S.ramc === undefined || S.siteBuilt !== orrery.armillary) { S.ramc = armc; S.siteBuilt = orrery.armillary; }
-    else if (!out && tooFast()) { S.ramc = armc; S.catching = false; } // in gear at speed: it spins anyway, no easing
-    else if (!out) {
-      const d = ((armc - S.ramc + 540) % 360) - 180;
-      S.catching = S.catching || S.wasOut;
-      S.ramc = S.catching && Math.abs(d) > 0.05 ? S.ramc + d * Math.min(1, dt * 7) : armc;
-      if (Math.abs(d) <= 0.05) S.catching = false;
-    }
-    S.wasOut = out;
-    orrery.armillary.update(S.ramc);
-    const engaged = !out && !S.catching;
+    const state = orrery.update(eph, S.jd, S.site);
+    const { asc, mc } = state.angles;
     rollChart(asc);
     if (S.showTrail) for (const n of orrery.order) trails[n].update(S.jd, { ...orrery.decks[n].ballXZ(state[n]), retro: state[n].retro });
 
     scene.updateMatrixWorld();
     const m = measureMesh(orrery.meshPairs);
-    meshWorst = Math.max(meshWorst * 0.999, m.worst, Math.abs(orrery.armillary.bevelResidual()));
+    meshWorst = Math.max(meshWorst * 0.999, m.worst);
     if (m.worst > 0.01) console.error(`meshing slip ${m.worst.toFixed(4)} tooth at ${m.worstName}`, S.jd);
     if (frame++ % 2 === 0) { // interference: every other frame is plenty
       const hits = findCollisions(orrery.proxies, orrery.allowed);
@@ -241,10 +210,8 @@ async function main() {
     const loc = jdToLocal(eph, S.jd, S.site.tz);
     text($('o-local'), `${fmt(loc)}  ${S.site.name} ${fmtOffset(loc.offMin)}`);
     text($('o-ut'), `UT ${fmt(jdToLocal(eph, S.jd, 'UTC'))}`);
-    text($('o-clutch'), out ? '已脱开（播放快于 2 小时/秒）' : S.catching ? '啮合中…' : '啮合');
-    $('o-clutch').className = engaged ? '' : 'held';
-    text($('o-asc'), engaged ? formatLon(asc) : '—');
-    text($('o-mc'), engaged ? formatLon(mc) : '—');
+    text($('o-asc'), formatLon(asc));
+    text($('o-mc'), formatLon(mc));
     for (const n of orrery.order) {
       const st = state[n];
       text(rows[n].lon, formatLon(st.lambda));

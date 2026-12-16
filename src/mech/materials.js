@@ -265,27 +265,6 @@ function zodiacCalendarFace({ rIn, rOut }, sunLon) {
   });
 }
 
-/** Small ecliptic ring round the Earth: 5° ticks and the twelve signs. */
-function smallEclipticFace({ rIn, rOut }) {
-  return engravedFace(rOut, ({ circle, radial, text }) => {
-    const D = Math.PI / 180;
-    circle(rOut - 0.012, 0.006); circle(rIn + 0.012, 0.006);
-    for (let d = 0; d < 360; d += 5) radial(d * D, rOut - 0.012, rOut - (d % 30 === 0 ? 0.12 : 0.04), d % 30 === 0 ? 0.008 : 0.004);
-    for (let s = 0; s < 12; s++) text(GLYPHS[s] + '︎', (rIn + rOut) / 2 - 0.02, (s * 30 + 15) * D, 0.07, SYMB);
-  }, 2048);
-}
-
-/** Horizon ring: 5° ticks and the four quarters in Latin. Angle 0 = east, 90° = north. */
-function horizonFace({ rIn, rOut }) {
-  return engravedFace(rOut, ({ circle, radial, text }) => {
-    const D = Math.PI / 180;
-    circle(rOut - 0.015, 0.008); circle(rIn + 0.015, 0.008);
-    for (let d = 0; d < 360; d += 5) radial(d * D, rOut - 0.015, rOut - (d % 90 === 0 ? 0.2 : d % 15 === 0 ? 0.08 : 0.045), d % 90 === 0 ? 0.012 : 0.005);
-    const Q = [['ORIENS', 0], ['SEPTENTRIO', 90], ['OCCIDENS', 180], ['MERIDIES', 270]];
-    for (const [w, a] of Q) text(w, (rIn + rOut) / 2 - 0.03, a * D, 0.075, CAPS, 0.15);
-  }, 2048);
-}
-
 export function createMaterials(renderer) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const tex = (c, { repeat = 1, srgb = false } = {}) => {
@@ -358,12 +337,8 @@ export function createMaterials(renderer) {
   return {
     brassDisc, brassLinear, brassDark, iron, steel: iron, blued: iron, wood, globe, looks,
     /** Engraved faces need radii (and, for the calendar, the Sun's longitude per day). */
-    faces({ zodiac, ecliptic, horizon }, sunLon) {
-      return {
-        zodiacFace: faceMaterial(zodiacCalendarFace(zodiac, sunLon), zodiac.rOut),
-        eclipticFace: faceMaterial(smallEclipticFace(ecliptic), ecliptic.rOut),
-        horizonFace: faceMaterial(horizonFace(horizon), horizon.rOut),
-      };
+    faces({ zodiac }, sunLon) {
+      return { zodiacFace: faceMaterial(zodiacCalendarFace(zodiac, sunLon), zodiac.rOut) };
     },
   };
 }
