@@ -64,7 +64,7 @@ async function main() {
     const d = new Date();
     return eph.utcToJd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).jdUt;
   };
-  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: true, showGears: true };
+  const S = { jd: nowJd(), playing: true, dir: 1, speed: 4, showTrail: false, showGears: true }; // trails start hidden
 
   // Speed slider: logarithmic, real-time (1/86400 d/s) … 100 d/s.
   const LMIN = Math.log10(1 / 86400), LMAX = Math.log10(100);
@@ -90,18 +90,22 @@ async function main() {
   $('time').oninput = (e) => { S.jd = +e.target.value; };
   $('time').onpointerdown = () => { S.wasPlaying = S.playing; setPlay(false); };
   $('time').onpointerup = () => setPlay(S.wasPlaying);
-  $('preset').onclick = () => { S.jd = eph.utcToJd(2024, 10, 1).jdUt; setSpeed(6); S.dir = 1; $('rev').classList.remove('on'); setPlay(true); };
+  $('preset').onclick = () => { S.jd = eph.utcToJd(2024, 10, 1).jdUt; setSpeed(6); setTrails(true); S.dir = 1; $('rev').classList.remove('on'); setPlay(true); };
   $('date').onchange = (e) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(e.target.value);
     if (m) { const r = eph.utcToJd(+m[1], +m[2], +m[3], +m[4], +m[5], 0); if (r) S.jd = clampJd(r.jdUt); }
   };
   const viewBtns = { '3d': $('v3d'), top: $('vtop') };
   for (const [v, b] of Object.entries(viewBtns)) b.onclick = () => { stage.setView(v); Object.values(viewBtns).forEach((x) => x.classList.toggle('on', x === b)); };
-  $('trail').onclick = () => {
-    S.showTrail = !S.showTrail;
-    Object.values(trails).forEach((t) => { t.line.visible = S.showTrail; });
-    $('trail').classList.toggle('on', S.showTrail);
+  const setTrails = (on) => {
+    S.showTrail = on;
+    Object.values(trails).forEach((t) => { t.line.visible = on; });
+    $('trail').classList.toggle('on', on);
+    $('trail').setAttribute('aria-pressed', on);
+    $('legend').hidden = !on;
   };
+  setTrails(S.showTrail);
+  $('trail').onclick = () => setTrails(!S.showTrail);
   $('gears').onclick = () => {
     S.showGears = !S.showGears;
     $('gears').classList.toggle('on', S.showGears);
